@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, exis
 import { join, resolve, dirname, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { findChrome } from './browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -19,17 +20,7 @@ const CSS = readFileSync(join(ROOT, 'assets', 'fonts.css'), 'utf8') + '\n' + rea
 const srcDir = resolve(process.argv[2] || 'slides');
 const outDir = resolve(process.argv[3] || 'dist');
 
-const CHROME = [
-  process.env.DECKHAND_CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser',
-  '/usr/bin/chromium',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].filter(Boolean).find(existsSync);
+const CHROME = findChrome();
 
 if (!CHROME) {
   console.error('✗ no Chromium-family browser found. Install Chrome/Chromium/Edge, or set DECKHAND_CHROME to its path.');
