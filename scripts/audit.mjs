@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { findChrome } from './browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -23,15 +24,7 @@ if (!existsSync(deckPath)) { console.error('✗ deck.html introuvable'); process
 
 const MAX_DARK_SLIDES = 3;
 
-const CHROME = [
-  process.env.DECKHAND_CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium-browser', '/usr/bin/chromium',
-].filter(Boolean).find(existsSync);
+const CHROME = findChrome();
 
 if (!CHROME) {
   console.error('✗ no Chromium-family browser found. Install Chrome/Chromium/Edge, or set DECKHAND_CHROME to its path.');
