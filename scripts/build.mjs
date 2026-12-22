@@ -20,6 +20,7 @@ const srcDir = resolve(process.argv[2] || 'slides');
 const outDir = resolve(process.argv[3] || 'dist');
 
 const CHROME = [
+  process.env.DECKHAND_CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -28,10 +29,10 @@ const CHROME = [
   '/usr/bin/chromium-browser',
   '/usr/bin/chromium',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].find(existsSync);
+].filter(Boolean).find(existsSync);
 
 if (!CHROME) {
-  console.error('✗ no Chromium-family browser found. Install Chrome/Chromium/Edge.');
+  console.error('✗ no Chromium-family browser found. Install Chrome/Chromium/Edge, or set DECKHAND_CHROME to its path.');
   process.exit(1);
 }
 
