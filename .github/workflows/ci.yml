@@ -64,3 +64,6 @@ jobs:
           if grep -qE 'src="https?://|url\(https?://' docs/index.html; then
             echo "docs/index.html references an external resource"; exit 1
           fi
+
+      - name: Server API smoke test
+        run: node scripts/server.test.mjs

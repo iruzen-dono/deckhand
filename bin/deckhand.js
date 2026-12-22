@@ -29,6 +29,9 @@ switch (cmd) {
   case 'install':
     run('install.mjs', args);
     break;
+  case 'serve':
+    run('server.mjs', args);
+    break;
   case 'init': {
     const dir = resolve(args[0] || 'slides');
     if (existsSync(dir) && !args.includes('--force')) {
@@ -43,7 +46,7 @@ switch (cmd) {
   }
   case '--version':
   case '-v':
-    console.log('deckhand 0.2.1');
+    console.log('deckhand ' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
     break;
   default:
     console.log(`deckhand — editorial slides for agents
@@ -51,6 +54,7 @@ switch (cmd) {
   deckhand build [src=slides] [out=dist]   assemble, export PDF + PNG
   deckhand audit [out=dist] [--json]       débordements + contrat éditorial
   deckhand init  [dir=slides]              crée une slide de départ
+  deckhand serve [--port 8787]             playground + API HTTP
   deckhand install [--target claude|codex|agents|all]   installe le skill
 
 Un fragment par slide : slides/01.html, slides/02.html, …

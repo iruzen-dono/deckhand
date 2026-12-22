@@ -24,13 +24,19 @@ if (!existsSync(deckPath)) { console.error('✗ deck.html introuvable'); process
 const MAX_DARK_SLIDES = 3;
 
 const CHROME = [
+  process.env.DECKHAND_CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium-browser', '/usr/bin/chromium',
-].find(existsSync);
+].filter(Boolean).find(existsSync);
+
+if (!CHROME) {
+  console.error('✗ no Chromium-family browser found. Install Chrome/Chromium/Edge, or set DECKHAND_CHROME to its path.');
+  process.exit(1);
+}
 
 const probe = `<script>
 window.addEventListener('load', () => setTimeout(() => {

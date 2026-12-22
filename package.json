@@ -9,7 +9,7 @@
   "bugs": {
     "url": "https://github.com/iruzen-dono/deckhand/issues"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Editorial slide system for coding agents. 8 layouts, one CSS file, zero dependencies, zero network.",
   "type": "module",
   "bin": {
@@ -18,7 +18,9 @@
   "scripts": {
     "build": "node scripts/build.mjs examples/pitch dist",
     "audit": "node scripts/audit.mjs dist",
-    "demo": "npm run build && npm run audit"
+    "demo": "npm run build && npm run audit",
+    "serve": "node scripts/server.mjs",
+    "test:server": "node scripts/server.test.mjs"
   },
   "files": [
     "bin",

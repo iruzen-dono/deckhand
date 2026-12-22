@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckhand — playground</title>
+<style>
+  :root {
+    --paper: #f2ecdf;
+    --panel: #fbf7ea;
+    --field: #fffdf4;
+    --ink: #17140d;
+    --muted: #6d6455;
+    --rule: #c9bfa9;
+    --accent: #b4451f;
+    --good: #2f6b3a;
+    --bad: #a52a1c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Instrument Sans", -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  code, pre, textarea, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .masthead {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    padding: 16px 28px; border-bottom: 1px solid var(--ink);
+  }
+  .brand { display: flex; align-items: baseline; gap: 14px; }
+  .brand .mark { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-size: 28px; line-height: 1; letter-spacing: -0.01em; }
+  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+  .masthead a { font-size: 13px; text-decoration: none; border-bottom: 1px solid var(--ink); }
+  main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); min-height: calc(100vh - 62px); }
+  .editing { padding: 24px 28px 32px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .results { border-left: 1px solid var(--ink); padding: 24px 28px 32px; background: var(--panel); min-width: 0; }
+  h1 { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-weight: 400; font-size: 34px; line-height: 1.05; letter-spacing: -0.01em; margin: 0; }
+  h2 { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1.1; margin: 4px 0 10px; }
+  .eyebrow { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent); margin: 2px 0 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .hint #count { color: var(--ink); }
+  .hint code { font-size: 12px; background: #e9e2d1; padding: 1px 4px; }
+  textarea {
+    flex: 1; width: 100%; min-height: 400px; resize: vertical;
+    border: 1px solid var(--ink); background: var(--field); color: var(--ink);
+    font-size: 12.5px; line-height: 1.55; padding: 14px 16px; outline: none;
+  }
+  textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--muted); }
+  .field select, .field input {
+    font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--ink);
+    background: var(--field); border: 1px solid var(--rule); padding: 8px 10px; min-width: 120px;
+  }
+  .field.grow { flex: 1; }
+  .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 13px; letter-spacing: 0.01em; padding: 10px 16px;
+    border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer;
+  }
+  .btn.solid { background: var(--ink); color: var(--paper); }
+  .btn.ghost:hover { background: #e9e2d1; }
+  .btn.solid:hover { background: var(--accent); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: progress; }
+  .status { margin: 0; min-height: 1.4em; font-size: 13px; }
+  .status.ok { color: var(--good); }
+  .status.err { color: var(--bad); }
+  .status.warn { color: var(--accent); }
+  .status.wait { color: var(--muted); }
+  #result { display: flex; flex-direction: column; gap: 16px; }
+  .verdict { border: 1px solid var(--ink); border-left-width: 6px; padding: 12px 16px; background: var(--paper); }
+  .verdict.ok { border-left-color: var(--good); }
+  .verdict.bad { border-left-color: var(--bad); }
+  .verdict strong { display: block; font-family: "Instrument Serif", Georgia, serif; font-size: 23px; font-weight: 400; line-height: 1.15; }
+  .verdict .meta { color: var(--muted); font-size: 12.5px; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .links a { padding: 8px 12px; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; font-size: 12.5px; }
+  .links a.primary { background: var(--ink); color: var(--paper); }
+  .links a:hover { border-color: var(--accent); color: var(--accent); }
+  .links a.primary:hover { background: var(--accent); color: var(--paper); }
+  .caption { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+  .issues { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); font-size: 13px; }
+  .issues li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .issues .n { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--accent); min-width: 26px; }
+  .thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .thumbs a { display: block; border: 1px solid var(--rule); background: #fff; }
+  .thumbs a:hover { border-color: var(--accent); }
+  .thumbs img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .empty p { color: var(--muted); max-width: 46ch; }
+  .empty code { font-size: 12px; }
+  .footnote { color: var(--muted); font-size: 12px; }
+  @media (max-width: 920px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .results { border-left: 0; border-top: 1px solid var(--ink); }
+    .masthead { padding: 14px 18px; }
+    .editing, .results { padding: 20px 18px 28px; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="brand"><span class="mark">Deckhand</span><span class="tag">playground</span></div>
+  <a href="https://github.com/iruzen-dono/deckhand" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+
+<main>
+  <section class="editing">
+    <div>
+      <h1>Paste fragments.<br>Build a deck.</h1>
+      <p class="hint">One <code>&lt;section class="slide …"&gt;</code> per slide, separated by a line <code>---</code>. <span id="count"></span></p>
+    </div>
+
+    <textarea id="src" spellcheck="false" aria-label="Slide fragments" placeholder='<section class="slide slide--cover" data-n="01">&#10;  <div class="kicker">Deckhand</div>&#10;  <h1 class="display">Hello.</h1>&#10;</section>'></textarea>
+
+    <div class="controls">
+      <label class="field">Theme
+        <select id="theme">
+          <option value="paper">paper</option>
+          <option value="ink">ink</option>
+          <option value="night">night</option>
+        </select>
+      </label>
+      <span class="spacer"></span>
+      <button id="load" class="btn ghost" type="button">Load example</button>
+      <button id="build" class="btn solid" type="button">Build deck</button>
+    </div>
+
+    <div class="controls" id="tokenRow" hidden>
+      <label class="field grow">API token
+        <input id="token" type="password" autocomplete="off" placeholder="Bearer token for POST /api/build">
+      </label>
+    </div>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="results" aria-live="polite">
+    <div class="empty" id="empty">
+      <p class="eyebrow">Output</p>
+      <h2>What comes back</h2>
+      <p>A self-contained <code>deck.html</code> (fonts inlined, no network), a <code>deck.pdf</code> with one 16:9 page per slide, one PNG per slide and the audit — the same editorial contract the CLI enforces.</p>
+      <p class="footnote">The first request after an idle period may wait for the machine to wake up.</p>
+    </div>
+    <div id="result" hidden></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const src = $('src'), theme = $('theme'), buildBtn = $('build'), loadBtn = $('load');
+  const statusEl = $('status'), resultEl = $('result'), emptyEl = $('empty');
+  const tokenRow = $('tokenRow'), tokenInput = $('token'), countEl = $('count');
+  let token = localStorage.getItem('deckhand.token') || '';
+  tokenInput.value = token;
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Retry through a cloud-box cold start: the proxy answers 503 + Retry-After
+  // while the machine resumes; a sleeping box that cannot resume in time does
+  // the same until the next request.
+  async function api(path, options = {}) {
+    const deadline = Date.now() + 120000;
+    let attempts = 0;
+    for (;;) {
+      attempts++;
+      let res;
+      try {
+        res = await fetch(path, options);
+      } catch (err) {
+        if (Date.now() < deadline && attempts < 45) { setStatus('Connection lost — retrying…', 'wait'); await sleep(2000); continue; }
+        throw err;
+      }
+      if (res.status === 503 && Date.now() < deadline && attempts < 45) {
+        const secs = parseInt(res.headers.get('retry-after') || '', 10);
+        const wait = Math.min(Math.max(Number.isFinite(secs) ? secs : 2, 1), 5);
+        setStatus('Waking the machine… ' + wait + 's', 'wait');
+        await sleep(wait * 1000);
+        continue;
+      }
+      return res;
+    }
+  }
+
+  function splitSlides(text) {
+    return text.split(/^[ \t]*(?:---+|<!--\s*slide\s*-->)[ \t]*$/mi).map((s) => s.trim()).filter(Boolean);
+  }
+
+  function updateCount() {
+    const n = splitSlides(src.value).length;
+    countEl.textContent = n ? n + (n === 1 ? ' fragment' : ' fragments') : '';
+  }
+
+  function setStatus(text, kind = '') {
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) if (child != null) node.append(child);
+    return node;
+  }
+
+  function renderResult(data) {
+    resultEl.textContent = '';
+    emptyEl.hidden = true;
+    resultEl.hidden = false;
+
+    const audit = data.audit || {};
+    const ok = !!audit.ok;
+    const verdict = el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad') },
+      el('strong', { text: ok ? 'No defects.' : 'Audit found defects.' }),
+      el('span', { class: 'meta', text:
+        data.slides + (data.slides === 1 ? ' slide' : ' slides') +
+        ' · PDF ' + ((audit.pdf && audit.pdf.pages) ?? '?') + ' page(s)' +
+        ' · kept until ' + new Date(data.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+    resultEl.append(verdict);
+
+    const files = data.files || {};
+    const links = el('div', { class: 'links' });
+    if (files.html) links.append(el('a', { class: 'primary', href: files.html, target: '_blank', rel: 'noopener', text: 'Open deck ↗' }));
+    if (files.html) links.append(el('a', { href: files.html, download: 'deck.html', text: 'Download HTML' }));
+    if (files.pdf) links.append(el('a', { href: files.pdf, download: 'deck.pdf', text: 'Download PDF' }));
+    const sizes = data.bytes || {};
+    if (sizes.html) links.append(el('span', { class: 'footnote', text: ' HTML ' + Math.round(sizes.html / 1024) + ' KB · PDF ' + Math.round((sizes.pdf || 0) / 1024) + ' KB' }));
+    resultEl.append(links);
+
+    const issues = [];
+    (audit.global_issues || []).forEach((g) => issues.push({ n: 'global', text: g }));
+    (audit.slides || []).forEach((s) => {
+      const parts = [...(s.issues || []), ...(s.overflow || []).map((x) => 'overflow ' + x), ...(s.clipped || []).map((x) => 'clipped ' + x)];
+      if (parts.length) issues.push({ n: String(s.n).padStart(2, '0'), text: parts.join(', ') });
+    });
+    if (issues.length) {
+      resultEl.append(el('p', { class: 'caption', text: issues.length + ' point(s) to fix' }));
+      const ul = el('ul', { class: 'issues' });
+      issues.forEach((it) => ul.append(el('li', {}, el('span', { class: 'n', text: it.n }), el('span', { text: it.text }))));
+      resultEl.append(ul);
+    }
+
+    const png = (files.png || []);
+    if (png.length) {
+      resultEl.append(el('p', { class: 'caption', text: 'Slides' }));
+      const grid = el('div', { class: 'thumbs' });
+      png.forEach((url, i) => {
+        const a = el('a', { href: files.html || url, target: '_blank', rel: 'noopener' },
+          el('img', { src: url, alt: 'Slide ' + (i + 1), loading: 'lazy' }));
+        grid.append(a);
+      });
+      resultEl.append(grid);
+    }
+  }
+
+  async function loadSample() {
+    try {
+      const res = await api('/api/sample');
+      const data = await res.json();
+      if (Array.isArray(data.slides) && data.slides.length) {
+        src.value = data.slides.join('\n\n---\n\n');
+        updateCount();
+        setStatus(data.slides.length + ' fragments loaded — press Build deck.', '');
+      }
+    } catch (err) {
+      setStatus('Could not load the example: ' + err.message, 'err');
+    }
+  }
+
+  async function build() {
+    const slides = splitSlides(src.value);
+    if (!slides.length) { setStatus('Add at least one slide fragment first.', 'err'); return; }
+    if (slides.length > 24) { setStatus('Too many fragments (the server allows 24 per build).', 'err'); return; }
+
+    token = tokenInput.value.trim();
+    localStorage.setItem('deckhand.token', token);
+
+    const headers = { 'content-type': 'application/json' };
+    if (token) headers.authorization = 'Bearer ' + token;
+
+    buildBtn.disabled = true;
+    setStatus('Building ' + slides.length + (slides.length === 1 ? ' slide…' : ' slides…'), 'wait');
+    try {
+      const res = await api('/api/build', {
+        method: 'POST', headers,
+        body: JSON.stringify({ slides, theme: theme.value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          tokenRow.hidden = false;
+          setStatus('This server asks for a token: fill the API token above and build again.', 'err');
+        } else {
+          setStatus(data.error || ('Build failed (' + res.status + ')'), 'err');
+        }
+        return;
+      }
+      tokenRow.hidden = true;
+      renderResult(data);
+      setStatus(data.audit && data.audit.ok ? 'Built — audit clean.' : 'Built — see the audit below.', data.audit && data.audit.ok ? 'ok' : 'warn');
+    } catch (err) {
+      setStatus('Build failed: ' + err.message, 'err');
+    } finally {
+      buildBtn.disabled = false;
+    }
+  }
+
+  buildBtn.addEventListener('click', build);
+  loadBtn.addEventListener('click', loadSample);
+  src.addEventListener('input', updateCount);
+  src.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); build(); }
+  });
+
+  (async function start() {
+    let cfg = null;
+    try { const r = await fetch('/api/config'); if (r.ok) cfg = await r.json(); } catch { /* offline page */ }
+    if (cfg && cfg.authRequired) tokenRow.hidden = false;
+    if (cfg && cfg.maxSlides) buildBtn.title = 'Max ' + cfg.maxSlides + ' fragments per build';
+    if (!src.value.trim()) await loadSample();
+    else updateCount();
+  })();
+})();
+</script>
+</body>
+</html>
