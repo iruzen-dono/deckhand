@@ -1,0 +1,13 @@
+[Unit]
+Description=Deckhand playground + HTTP API
+After=network.target
+
+[Service]
+WorkingDirectory=/data/deckhand
+EnvironmentFile=/data/deckhand/deckhand.env
+ExecStart=/usr/bin/env node scripts/server.mjs
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

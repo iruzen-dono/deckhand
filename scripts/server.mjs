@@ -10,27 +10,30 @@
  *   DECKHAND_HOST          default 127.0.0.1  (0.0.0.0 on a cloud box)
  *   DECKHAND_WORK_DIR      where builds live (default ./.work)
  *   DECKHAND_TTL_MINUTES   builds are swept after N minutes (default 60)
+ *   DECKHAND_KEEP_TTL_MINUTES  lifetime after POST /api/build/<id>/keep (default 10080 = 7 days)
  *   DECKHAND_MAX_SLIDES    default 24
  *
  * Routes:
- *   GET  /                     playground (self-contained HTML, no external asset)
- *   GET  /healthz              liveness — use it to wait out a cold start
- *   GET  /api/config           { authRequired, maxSlides, ttlMinutes, version }
- *   GET  /api/sample           the 8 demo fragments as JSON
- *   POST /api/build            { slides: ["<section …>", …], theme?: "paper|ink|night" } → build + audit
- *   GET  /api/build/<id>       metadata + audit of a build
- *   GET  /d/<id>/deck.html     the assembled deck
- *   GET  /d/<id>/deck.pdf      the PDF
- *   GET  /d/<id>/png/NN.png    one image per slide
+ *   GET  /                      playground (self-contained HTML, no external asset)
+ *   GET  /healthz               liveness — use it to wait out a cold start
+ *   GET  /api/config            { authRequired, maxSlides, ttlMinutes, keepTtlMinutes, version }
+ *   GET  /api/sample            the 8 demo fragments + their image as JSON
+ *   POST /api/build             { slides, theme?, images?, async? } → build + audit (sync, or 202 with async:true)
+ *   GET  /api/build/<id>        metadata + audit + status of a build
+ *   POST /api/build/<id>/keep   extend a finished build's lifetime (default 7 days)
+ *   GET  /d/<id>/deck.html      the assembled deck
+ *   GET  /d/<id>/deck.pdf       the PDF
+ *   GET  /d/<id>/deck.zip       HTML + PDF + PNGs in one archive
+ *   GET  /d/<id>/png/NN.png     one image per slide
  */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { makeZip } from './zip.mjs';
 
 const execFileP = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -47,12 +50,17 @@ const HOST = flag('host', process.env.DECKHAND_HOST || '127.0.0.1');
 const WORK_DIR = path.resolve(flag('work', process.env.DECKHAND_WORK_DIR || path.join(ROOT, '.work')));
 const TOKEN = process.env.DECKHAND_TOKEN || '';
 const TTL_MIN = Number(process.env.DECKHAND_TTL_MINUTES || 60);
+const KEEP_TTL_MIN = Number(process.env.DECKHAND_KEEP_TTL_MINUTES || 7 * 24 * 60);
 const MAX_SLIDES = Number(process.env.DECKHAND_MAX_SLIDES || 24);
-const MAX_BODY = 2 * 1024 * 1024;
+const MAX_BODY = 12 * 1024 * 1024;
 const MAX_QUEUE = 8;
 const BUILD_TIMEOUT_MS = 180_000;
 const AUDIT_TIMEOUT_MS = 120_000;
 const MAX_TOTAL_CHARS = 1_500_000;
+const MAX_ASSETS = 12;
+const MAX_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_ASSETS_TOTAL = 6 * 1024 * 1024;
+const IMAGE_RE = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,([A-Za-z0-9+/=\s]+)$/;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -63,6 +71,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.zip': 'application/zip',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -70,19 +79,17 @@ fs.mkdirSync(WORK_DIR, { recursive: true });
 
 const PLAYGROUND = fs.readFileSync(path.join(HERE, 'playground.html'), 'utf8');
 
-// The demo's only relative image (plate.svg) becomes a data URI so the sample
-// can travel through the JSON API without an extra file upload.
+// The demo's only relative image (plate.svg) is exposed as an image asset so
+// the sample can travel through the JSON API and exercise the asset pipeline.
 function loadSample() {
   const dir = path.join(ROOT, 'examples', 'pitch');
+  const slides = fs.readdirSync(dir).filter((f) => f.endsWith('.html')).sort()
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8').trim());
   const plate = path.join(dir, 'plate.svg');
-  const plateUri = fs.existsSync(plate)
-    ? 'data:image/svg+xml;base64,' + fs.readFileSync(plate).toString('base64')
-    : null;
-  return fs.readdirSync(dir).filter((f) => f.endsWith('.html')).sort().map((f) => {
-    let html = fs.readFileSync(path.join(dir, f), 'utf8').trim();
-    if (plateUri) html = html.replace(/url\((['"]?)plate\.svg\1\)/g, `url('${plateUri}')`);
-    return html;
-  });
+  const images = fs.existsSync(plate)
+    ? { 'plate.svg': 'data:image/svg+xml;base64,' + fs.readFileSync(plate).toString('base64') }
+    : {};
+  return { slides, images };
 }
 const SAMPLE = loadSample();
 
@@ -97,11 +104,6 @@ function sendJson(res, status, obj, extra = {}) {
     ...extra,
   });
   res.end(body);
-}
-
-function sendText(res, status, text) {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(text);
 }
 
 function authorized(req) {
@@ -124,7 +126,7 @@ function readBody(req, limit) {
       if (size > limit) { tooBig = true; chunks.length = 0; } else if (!tooBig) chunks.push(c);
     });
     req.on('end', () => tooBig
-      ? reject(bad(`request body too large (max ${Math.round(limit / 1024)} KB)`, 413))
+      ? reject(bad(`request body too large (max ${Math.round(limit / 1024 / 1024)} MiB)`, 413))
       : resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
@@ -142,6 +144,31 @@ function normaliseSlides(payload) {
   });
   if (slides.reduce((n, s) => n + s.length, 0) > MAX_TOTAL_CHARS) throw bad('slides are too large');
   return slides;
+}
+
+function normaliseImages(payload) {
+  const input = payload && payload.images;
+  if (input == null) return {};
+  if (typeof input !== 'object' || Array.isArray(input)) throw bad('"images" must be an object of name → data URL');
+  const names = Object.keys(input);
+  if (names.length > MAX_ASSETS) throw bad(`too many images (max ${MAX_ASSETS})`);
+  const out = {};
+  let total = 0;
+  for (const name of names) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)) throw bad(`bad image name: ${name}`);
+    const ext = path.extname(name).toLowerCase();
+    if (!['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'].includes(ext)) throw bad(`unsupported image type: ${name}`);
+    const value = input[name];
+    const m = typeof value === 'string' && IMAGE_RE.exec(value);
+    if (!m) throw bad(`image ${name} is not a base64 image data URL`);
+    const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+    if (!buf.length) throw bad(`image ${name} is empty`);
+    if (buf.length > MAX_ASSET_BYTES) throw bad(`image ${name} is too large (max ${Math.round(MAX_ASSET_BYTES / 1024 / 1024)} MiB)`);
+    total += buf.length;
+    out[name] = buf;
+  }
+  if (total > MAX_ASSETS_TOTAL) throw bad(`images are too large in total (max ${Math.round(MAX_ASSETS_TOTAL / 1024 / 1024)} MiB)`);
+  return out;
 }
 
 // theme: "paper" (default) | "ink" | "night" — adds the class to a slide that
@@ -191,7 +218,20 @@ function enqueue(job) {
   return result;
 }
 
-async function buildJob({ slides, theme }) {
+function writeMeta(base, meta) {
+  fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify(meta, null, 2));
+}
+
+function readMeta(id) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(WORK_DIR, id, 'meta.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// Phase 1 — synchronous: reserve the id, write the fragments and the images.
+function prepareJob({ slides, theme, images }) {
   sweep();
   const id = randomBytes(8).toString('hex');
   const base = path.join(WORK_DIR, id);
@@ -202,6 +242,25 @@ async function buildJob({ slides, theme }) {
     const name = String(i + 1).padStart(2, '0') + '.html';
     fs.writeFileSync(path.join(srcDir, name), applyTheme(frag, theme).trim() + '\n');
   });
+  for (const [name, buf] of Object.entries(images || {})) fs.writeFileSync(path.join(srcDir, name), buf);
+  const meta = {
+    id,
+    status: 'queued',
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + TTL_MIN * 60_000).toISOString(),
+    slides: slides.length,
+    images: Object.keys(images || {}).length,
+  };
+  writeMeta(base, meta);
+  return { id, base, srcDir, outDir, meta };
+}
+
+// Phase 2 — queued: build + audit + zip, then rewrite meta.json. Never throws:
+// failures land in meta.status = "failed" so a polling client can read them.
+async function finishJob(job) {
+  const { id, base, srcDir, outDir } = job;
+  const meta = { ...job.meta, status: 'running' };
+  writeMeta(base, meta);
 
   try {
     await execFileP(process.execPath, [path.join(HERE, 'build.mjs'), srcDir, outDir], {
@@ -209,8 +268,10 @@ async function buildJob({ slides, theme }) {
     });
   } catch (e) {
     const log = [e.stderr, e.stdout, e.message].filter(Boolean).join('\n').slice(-4000);
-    fs.rmSync(base, { recursive: true, force: true });
-    throw Object.assign(new Error('build failed'), { status: 500, log });
+    fs.rmSync(srcDir, { recursive: true, force: true });
+    const failed = { ...meta, status: 'failed', error: 'build failed', log };
+    writeMeta(base, failed);
+    return failed;
   }
 
   let audit = null;
@@ -225,35 +286,44 @@ async function buildJob({ slides, theme }) {
     const start = out.indexOf('{');
     try { audit = JSON.parse(out.slice(start)); } catch { /* below */ }
   }
-  if (!audit) {
-    audit = { ok: false, slides: [], pdf: { pages: 0, ratio: null }, global_issues: ['audit could not run'] };
-  }
+  if (!audit) audit = { ok: false, slides: [], pdf: { pages: 0, ratio: null }, global_issues: ['audit could not run'] };
 
   const pngDir = path.join(outDir, 'png');
-  const png = fs.existsSync(pngDir)
-    ? fs.readdirSync(pngDir).filter((f) => f.endsWith('.png')).sort().map((f) => `/d/${id}/png/${f}`)
+  // Only the NN.png slide renders; uploaded assets are copied into png/ too so
+  // relative references keep working, but they are not slides.
+  const pngs = fs.existsSync(pngDir)
+    ? fs.readdirSync(pngDir).filter((f) => /^\d{2,3}\.png$/.test(f)).sort()
     : [];
-  const size = (p) => (fs.existsSync(p) ? fs.statSync(p).size : null);
 
-  const meta = {
-    id,
-    createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + TTL_MIN * 60_000).toISOString(),
-    slides: slides.length,
+  // deck.zip — deck.html + deck.pdf + png/*.png in one archive
+  const zipEntries = [];
+  for (const f of ['deck.html', 'deck.pdf']) {
+    const p = path.join(outDir, f);
+    if (fs.existsSync(p)) zipEntries.push({ name: f, data: fs.readFileSync(p) });
+  }
+  for (const f of pngs) zipEntries.push({ name: 'png/' + f, data: fs.readFileSync(path.join(pngDir, f)) });
+  if (zipEntries.length) fs.writeFileSync(path.join(outDir, 'deck.zip'), makeZip(zipEntries));
+
+  const size = (p) => (fs.existsSync(p) ? fs.statSync(p).size : null);
+  const done = {
+    ...meta,
+    status: 'done',
     audit,
     bytes: {
       html: size(path.join(outDir, 'deck.html')),
       pdf: size(path.join(outDir, 'deck.pdf')),
+      zip: size(path.join(outDir, 'deck.zip')),
     },
     files: {
       html: `/d/${id}/deck.html`,
       pdf: `/d/${id}/deck.pdf`,
-      png,
+      zip: `/d/${id}/deck.zip`,
+      png: pngs.map((f) => `/d/${id}/png/${f}`),
     },
   };
-  fs.writeFileSync(path.join(base, 'meta.json'), JSON.stringify(meta, null, 2));
+  writeMeta(base, done);
   fs.rmSync(srcDir, { recursive: true, force: true });
-  return meta;
+  return done;
 }
 
 function serveBuildFile(res, id, rest) {
@@ -306,37 +376,61 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/config') {
       return sendJson(res, 200, {
         service: 'deckhand', version: PKG.version,
-        authRequired: !!TOKEN, maxSlides: MAX_SLIDES, ttlMinutes: TTL_MIN,
+        authRequired: !!TOKEN, maxSlides: MAX_SLIDES, ttlMinutes: TTL_MIN, keepTtlMinutes: KEEP_TTL_MIN,
       });
     }
 
     if (req.method === 'GET' && pathname === '/api/sample') {
-      return sendJson(res, 200, { slides: SAMPLE });
+      return sendJson(res, 200, SAMPLE);
     }
 
     if (req.method === 'POST' && pathname === '/api/build') {
       if (!authorized(req)) {
-        return sendJson(res, 401, { error: 'unauthorized', hint: 'send Authorization: Bearer $DECKHAND_TOKEN' }, { 'www-authenticate': 'Bearer' });
+        return sendJson(res, 401, { error: 'unauthorized', hint: 'send Authorization: Bearer $DECKHAND_TOKEN or X-Deckhand-Token' }, { 'www-authenticate': 'Bearer' });
       }
       const raw = await readBody(req, MAX_BODY);
       let payload;
       try { payload = JSON.parse(raw); } catch { throw bad('invalid JSON body'); }
       const slides = normaliseSlides(payload);
+      const images = normaliseImages(payload);
       const theme = payload.theme || 'paper';
       if (!['paper', 'ink', 'night'].includes(theme)) throw bad('"theme" must be paper, ink or night');
-      const meta = await enqueue(() => buildJob({ slides, theme }));
+      const asyncMode = payload.async === true || url.searchParams.get('async') === '1';
+
+      if (queued >= MAX_QUEUE) throw bad('Too many builds queued — retry shortly', 429);
+      const job = prepareJob({ slides, theme, images });
+      const work = enqueue(() => finishJob(job));
+      if (asyncMode) {
+        work.catch(() => {});
+        return sendJson(res, 202, job.meta, { location: `/api/build/${job.id}` });
+      }
+      const meta = await work;
+      if (meta.status === 'failed') {
+        return sendJson(res, 500, { error: meta.error || 'build failed', log: meta.log, id: meta.id });
+      }
+      return sendJson(res, 200, meta);
+    }
+
+    if (req.method === 'POST' && /^\/api\/build\/[a-f0-9]{16}\/keep$/.test(pathname)) {
+      if (!authorized(req)) {
+        return sendJson(res, 401, { error: 'unauthorized', hint: 'send Authorization: Bearer $DECKHAND_TOKEN or X-Deckhand-Token' }, { 'www-authenticate': 'Bearer' });
+      }
+      const id = pathname.split('/')[3];
+      const meta = readMeta(id);
+      if (!meta) return sendJson(res, 404, { error: 'not found or expired' });
+      if (meta.status !== 'done') return sendJson(res, 409, { error: 'build is not done yet', status: meta.status });
+      meta.kept = true;
+      meta.expiresAt = new Date(Date.now() + KEEP_TTL_MIN * 60_000).toISOString();
+      writeMeta(path.join(WORK_DIR, id), meta);
       return sendJson(res, 200, meta);
     }
 
     if (req.method === 'GET' && pathname.startsWith('/api/build/')) {
       const id = pathname.slice('/api/build/'.length);
       if (!/^[a-f0-9]{16}$/.test(id)) return sendJson(res, 404, { error: 'not found' });
-      try {
-        const meta = JSON.parse(fs.readFileSync(path.join(WORK_DIR, id, 'meta.json'), 'utf8'));
-        return sendJson(res, 200, meta);
-      } catch {
-        return sendJson(res, 404, { error: 'not found or expired' });
-      }
+      const meta = readMeta(id);
+      if (!meta) return sendJson(res, 404, { error: 'not found or expired' });
+      return sendJson(res, 200, meta);
     }
 
     if (req.method === 'GET' && pathname.startsWith('/d/')) {
