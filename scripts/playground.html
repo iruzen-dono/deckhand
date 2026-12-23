@@ -5,218 +5,387 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deckhand — playground</title>
 <style>
-  :root {
-    --paper: #f2ecdf;
-    --panel: #fbf7ea;
-    --field: #fffdf4;
-    --ink: #17140d;
-    --muted: #6d6455;
-    --rule: #c9bfa9;
-    --accent: #b4451f;
-    --good: #2f6b3a;
-    --bad: #a52a1c;
+/*__FONTS__*/
+:root {
+  --paper: #f3eee1;
+  --paper-2: #ece4d2;
+  --sheet: #fffdf4;
+  --ink: #14110d;
+  --muted: #62594a;
+  --faint: #8a7f6c;
+  --rule: #c9bfa9;
+  --rule-soft: #dcd3bf;
+  --accent: #b4451f;
+  --accent-ink: #fffaf4;
+  --good: #2f6b3a;
+  --bad: #a52a1c;
+  --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --sans: "Instrument Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html { scrollbar-color: var(--rule) transparent; scrollbar-width: thin; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--rule); border: 2px solid var(--paper); }
+::-webkit-scrollbar-track { background: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- top bar + slug line ---------- */
+.bar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 18px;
+  height: 60px; padding: 0 22px;
+  background: var(--ink); color: #f7f4ee;
+}
+.bar-brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mark { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1; letter-spacing: -0.01em; }
+.mark-sub { font-family: var(--sans); font-weight: 500; font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; color: #a79d8a; }
+.bar-actions { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+.bar-link, .bar-ver { font-family: var(--mono); font-size: 11.5px; color: #c9c0ae; text-decoration: none; white-space: nowrap; }
+.bar-ver { color: #a79d8a; }
+.bar-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid transparent; border-radius: 0; padding: 9px 14px;
+  font-family: var(--sans); font-weight: 600; font-size: 13px; line-height: 1; letter-spacing: 0.01em;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: progress; }
+.btn-send { background: #f7f4ee; color: var(--ink); }
+.btn-send:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+.btn-quiet { background: transparent; color: #c9c0ae; font-weight: 500; padding: 9px 8px; }
+.btn-quiet:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.btn-ink { background: var(--ink); color: var(--paper); }
+.btn-ink:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-line { background: transparent; border-color: var(--rule); color: var(--ink); font-weight: 500; }
+.btn-line:hover:not(:disabled) { border-color: var(--ink); background: var(--sheet); }
+.btn-sm { padding: 7px 10px; font-size: 12px; font-weight: 500; }
+
+.slug {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 22px; background: var(--paper-2); border-bottom: 1px solid var(--ink);
+  font-family: var(--mono); font-size: 11px; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px; background: currentColor; vertical-align: 0; }
+.status.ok { color: var(--good); }
+.status.err { color: var(--bad); }
+.status.warn { color: var(--accent); }
+.status.wait { color: var(--muted); }
+.slug-count { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- app grid ---------- */
+.app {
+  display: grid;
+  grid-template-areas: "plan sheet press";
+  grid-template-columns: 300px minmax(0, 1fr) minmax(330px, 0.82fr);
+  min-height: calc(100vh - 93px);
+}
+
+/* ---------- plan (left rail) ---------- */
+.plan {
+  grid-area: plan; display: flex; flex-direction: column; gap: 16px;
+  padding: 18px 16px 20px; background: var(--paper-2); border-right: 1px solid var(--ink); min-width: 0;
+}
+.plan .pane, .plan .opt { border-top: 1px solid var(--rule); padding-top: 14px; }
+.plan-foot { margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--rule-soft); font-family: var(--mono); font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+.plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.plan-head h2, .press-head h2 {
+  margin: 0; font-family: var(--sans); font-weight: 600; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+}
+.plan-count { font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.outline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 46vh; }
+.sheet-item { min-width: 0; }
+.sheet-pick {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; width: 100%;
+  text-align: left; background: transparent; border: 1px solid transparent; border-radius: 0;
+  padding: 6px 8px 7px; cursor: pointer; color: var(--ink);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.sheet-item:hover .sheet-pick { background: rgba(255, 253, 244, 0.62); }
+.sheet-item.is-active .sheet-pick { background: var(--sheet); border-color: var(--ink); }
+.sheet-n { font-family: var(--serif); font-size: 22px; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sheet-item.is-active .sheet-n { color: var(--accent); }
+.sheet-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sheet-kind { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.sheet-title {
+  font-family: var(--sans); font-size: 14px; line-height: 1.3; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.outline-empty { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.lbl { margin: 0 0 8px; font-family: var(--sans); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.lbl span { font-family: var(--mono); font-weight: 400; letter-spacing: 0; color: var(--accent); }
+.layouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.layout-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-family: var(--mono); font-size: 12px; text-align: left; padding: 7px 8px;
+  border: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.layout-btn::after { content: "+"; color: var(--muted); }
+.layout-btn:hover { border-color: var(--ink); background: var(--sheet); }
+.layout-btn:hover::after { color: var(--accent); }
+.opt { display: flex; flex-direction: column; min-width: 0; }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); }
+.seg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px; padding: 8px 4px; background: transparent; border: 0; border-right: 1px solid var(--rule);
+  color: var(--muted); cursor: pointer; transition: background-color 150ms ease, color 150ms ease;
+}
+.seg-btn:last-child { border-right: 0; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.is-on { background: var(--ink); color: var(--paper); }
+.sw { width: 11px; height: 11px; display: inline-block; border: 2px solid transparent; }
+.sw-paper { background: #f7f4ee; border-color: #b4451f; }
+.sw-ink { background: #12110f; border-color: #e2683a; }
+.sw-night { background: #0d1620; border-color: #f0b429; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chips:empty { display: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); background: var(--sheet);
+  padding: 2px 4px 2px 2px; font-family: var(--mono); font-size: 11px; color: var(--ink); max-width: 100%;
+}
+.chip img { width: 24px; height: 24px; object-fit: cover; display: block; flex: none; }
+.chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip button { border: 0; background: transparent; cursor: pointer; color: var(--muted); font-size: 11px; padding: 2px 3px; }
+.chip button:hover { color: var(--bad); }
+#assetBtn { align-self: flex-start; }
+#token {
+  width: 100%; font-family: var(--mono); font-size: 12px; padding: 8px 9px;
+  background: var(--sheet); border: 1px solid var(--rule); border-radius: 0; color: var(--ink);
+}
+#token::placeholder { color: var(--muted); }
+#token:focus { border-color: var(--ink); outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- sheet (editor) ---------- */
+.sheet { grid-area: sheet; display: flex; flex-direction: column; gap: 10px; padding: 16px 20px 22px; min-width: 0; }
+.sheet-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.sheet-id { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.sheet-n { font-family: var(--serif); font-size: 34px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sheet-sep { color: var(--muted); }
+.sheet-kind { margin-left: 8px; padding: 3px 6px; border: 1px solid var(--rule); color: var(--accent); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.sheet-tools { display: flex; gap: 2px; }
+.tool {
+  width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.tool:hover:not(:disabled) { border-color: var(--rule); color: var(--ink); background: var(--sheet); }
+.tool-danger:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.code {
+  flex: 1; width: 100%; min-height: 440px; resize: vertical;
+  background: var(--sheet); color: var(--ink); border: 1px solid var(--ink); border-radius: 0;
+  padding: 16px 18px; font-family: var(--mono); font-size: 13px; line-height: 1.65; tab-size: 2;
+  white-space: pre; overflow: auto; caret-color: var(--accent);
+}
+.code:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet-empty { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--rule); background: rgba(255, 253, 244, 0.4); min-height: 280px; padding: 24px; }
+.sheet-empty p { margin: 0; max-width: 32ch; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.sheet-empty strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--ink); margin-bottom: 6px; }
+.sheet-foot { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.sheet-foot code { font-family: var(--mono); font-size: 11px; background: var(--paper-2); padding: 1px 4px; }
+
+/* ---------- press (output) ---------- */
+.press { grid-area: press; display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 20px; border-left: 1px solid var(--ink); min-width: 0; }
+.press-foot { margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.04em; color: var(--muted); }
+.press-head { display: flex; align-items: baseline; justify-content: space-between; min-height: 19px; }
+.empty { padding-top: 4px; }
+.empty-line { margin: 0 0 8px; font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.08; color: var(--ink); }
+.empty-sub { margin: 0; max-width: 34ch; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+#result { display: flex; flex-direction: column; gap: 14px; }
+.verdict { border: 1px solid var(--ink); background: var(--sheet); padding: 13px 16px 14px; }
+.verdict-line { margin: 0; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.verdict-big { margin: 4px 0 5px; font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.06; color: var(--ink); }
+.verdict.ok .verdict-big { color: var(--good); }
+.verdict.bad .verdict-big { color: var(--bad); }
+.verdict-meta { margin: 0; font-size: 12.5px; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filesize { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.issues { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.issues li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 1.45; }
+.issues .n { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+.plates { display: flex; flex-direction: column; gap: 8px; }
+.thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.thumb {
+  position: relative; display: block; border: 1px solid var(--rule); background: #fff; overflow: hidden;
+  transition: border-color 150ms ease;
+}
+.thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: transform 200ms ease; }
+.thumb:hover { border-color: var(--ink); }
+.thumb:hover img { transform: scale(1.02); }
+.thumb-n { position: absolute; left: 0; top: 0; background: var(--ink); color: var(--paper); font-family: var(--mono); font-size: 10px; line-height: 1; padding: 4px 5px; letter-spacing: 0.06em; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+  .app {
+    grid-template-areas: "plan sheet" "plan press";
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; }
-  body {
-    background: var(--paper);
-    color: var(--ink);
-    font-family: "Instrument Sans", -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    font-size: 15px;
-    line-height: 1.5;
-  }
-  code, pre, textarea, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .masthead {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-    padding: 16px 28px; border-bottom: 1px solid var(--ink);
-  }
-  .brand { display: flex; align-items: baseline; gap: 14px; }
-  .brand .mark { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-size: 28px; line-height: 1; letter-spacing: -0.01em; }
-  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
-  .masthead a { font-size: 13px; text-decoration: none; border-bottom: 1px solid var(--ink); }
-  main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); min-height: calc(100vh - 62px); }
-  .editing { padding: 24px 28px 32px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .results { border-left: 1px solid var(--ink); padding: 24px 28px 32px; background: var(--panel); min-width: 0; }
-  h1 { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-weight: 400; font-size: 34px; line-height: 1.05; letter-spacing: -0.01em; margin: 0; }
-  h2 { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1.1; margin: 4px 0 10px; }
-  .eyebrow { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent); margin: 2px 0 8px; }
-  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
-  .hint #count { color: var(--ink); }
-  .hint code { font-size: 12px; background: #e9e2d1; padding: 1px 4px; }
-  #editor { border: 1px solid var(--ink); background: var(--field); max-height: 58vh; overflow: auto; }
-  .slide-card { border-bottom: 1px solid var(--rule); }
-  .slide-card:last-child { border-bottom: 0; }
-  .slide-head {
-    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
-    background: #efe8d6; border-bottom: 1px solid var(--rule);
-    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
-  }
-  .slide-no { color: var(--ink); font-weight: 600; }
-  .slide-kind { color: var(--accent); }
-  .slide-card textarea {
-    display: block; width: 100%; min-height: 132px; resize: vertical; border: 0; background: transparent;
-    color: var(--ink); font-size: 12.5px; line-height: 1.5; padding: 10px 12px; outline: none;
-  }
-  .slide-card textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
-  .mini {
-    border: 1px solid transparent; background: transparent; cursor: pointer;
-    font: inherit; font-size: 13px; line-height: 1; padding: 3px 6px; color: var(--muted);
-  }
-  .mini:hover { border-color: var(--rule); color: var(--ink); }
-  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-  .field { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--muted); }
-  .field select, .field input {
-    font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--ink);
-    background: var(--field); border: 1px solid var(--rule); padding: 8px 10px; min-width: 120px;
-  }
-  .field.grow { flex: 1; }
-  .spacer { flex: 1; }
-  .btn {
-    font: inherit; font-size: 13px; letter-spacing: 0.01em; padding: 10px 16px;
-    border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer;
-  }
-  .btn.solid { background: var(--ink); color: var(--paper); }
-  .btn.ghost:hover { background: #e9e2d1; }
-  .btn.solid:hover { background: var(--accent); border-color: var(--accent); }
-  .btn:disabled { opacity: 0.45; cursor: progress; }
-  .btn.small { padding: 7px 12px; font-size: 12.5px; }
-  .assets { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--rule); padding-top: 12px; }
-  .assets .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule);
-    background: var(--field); padding: 3px 6px; font-size: 12px;
-  }
-  .chip img { width: 24px; height: 24px; object-fit: cover; display: block; }
-  .chip button { border: 0; background: transparent; cursor: pointer; color: var(--muted); font-size: 12px; padding: 0 2px; }
-  .chip button:hover { color: var(--bad); }
-  .status { margin: 0; min-height: 1.4em; font-size: 13px; }
-  .status.ok { color: var(--good); }
-  .status.err { color: var(--bad); }
-  .status.warn { color: var(--accent); }
-  .status.wait { color: var(--muted); }
-  #result { display: flex; flex-direction: column; gap: 16px; }
-  .verdict { border: 1px solid var(--ink); border-left-width: 6px; padding: 12px 16px; background: var(--paper); }
-  .verdict.ok { border-left-color: var(--good); }
-  .verdict.bad { border-left-color: var(--bad); }
-  .verdict strong { display: block; font-family: "Instrument Serif", Georgia, serif; font-size: 23px; font-weight: 400; line-height: 1.15; }
-  .verdict .meta { color: var(--muted); font-size: 12.5px; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .links a { padding: 8px 12px; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; font-size: 12.5px; }
-  .links a.primary { background: var(--ink); color: var(--paper); }
-  .links a:hover { border-color: var(--accent); color: var(--accent); }
-  .links a.primary:hover { background: var(--accent); color: var(--paper); }
-  .links .btn { padding: 8px 12px; font-size: 12.5px; }
-  .caption { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
-  .issues { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); font-size: 13px; }
-  .issues li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
-  .issues .n { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--accent); min-width: 26px; }
-  .thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .thumbs a { display: block; border: 1px solid var(--rule); background: #fff; }
-  .thumbs a:hover { border-color: var(--accent); }
-  .thumbs img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-  .empty p { color: var(--muted); max-width: 46ch; }
-  .empty code { font-size: 12px; }
-  .footnote { color: var(--muted); font-size: 12px; }
-  @media (max-width: 920px) {
-    main { grid-template-columns: minmax(0, 1fr); }
-    .results { border-left: 0; border-top: 1px solid var(--ink); }
-    .masthead { padding: 14px 18px; }
-    .editing, .results { padding: 20px 18px 28px; }
-    #editor { max-height: none; }
-  }
+  .press { border-left: 0; border-top: 1px solid var(--ink); }
+}
+@media (max-width: 880px) {
+  .app { grid-template-areas: "plan" "sheet" "press"; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .plan { border-right: 0; border-bottom: 1px solid var(--ink); }
+  .outline { max-height: none; }
+  .press { border-top: 0; }
+  .sheet, .plan, .press { padding-left: 18px; padding-right: 18px; }
+  .slug { padding: 8px 18px; }
+}
+@media (max-width: 620px) {
+  .bar { padding: 0 14px; gap: 10px; }
+  .mark { font-size: 24px; }
+  .mark-sub { display: none; }
+  .bar-ver { display: none; }
+  .bar-actions { gap: 8px; }
+  .btn { padding: 9px 11px; }
+  .btn-quiet { padding: 9px 4px; }
+  .bar-link { font-size: 11px; }
+  .slug { padding: 8px 14px; font-size: 10.5px; letter-spacing: 0.05em; }
+  .code { min-height: 320px; font-size: 12.5px; padding: 13px 12px; }
+}
+@media (max-width: 430px) {
+  .bar-link { display: none; }
+}
 </style>
 </head>
 <body>
-<header class="masthead">
-  <div class="brand"><span class="mark">Deckhand</span><span class="tag">playground</span></div>
-  <a href="https://github.com/iruzen-dono/deckhand" target="_blank" rel="noopener">GitHub ↗</a>
+<h1 class="sr-only">Deckhand playground</h1>
+
+<header class="bar">
+  <div class="bar-brand">
+    <span class="mark">Deckhand</span>
+    <span class="mark-sub">Playground</span>
+  </div>
+  <div class="bar-actions">
+    <a class="bar-link" href="https://github.com/iruzen-dono/deckhand" target="_blank" rel="noopener">GitHub ↗</a>
+    <span class="bar-ver" id="version">v0.4.0</span>
+    <button id="load" class="btn btn-quiet" type="button" title="Load the 8-slide demo">Example</button>
+    <button id="build" class="btn btn-send" type="button" title="Build the deck (Ctrl or ⌘ + Enter)">Build deck</button>
+  </div>
 </header>
 
-<main>
-  <section class="editing">
-    <div>
-      <h1>Shape each slide.<br>Build a deck.</h1>
-      <p class="hint">One <code>&lt;section class="slide …"&gt;</code> per slide — folios are renumbered automatically. <span id="count"></span></p>
+<div class="slug">
+  <span class="status" id="status" role="status" aria-live="polite">Loading…</span>
+  <span class="slug-count" id="count">0 slides</span>
+</div>
+
+<main class="app">
+  <aside class="plan" aria-label="Deck outline">
+    <div class="plan-head">
+      <h2 id="planTitle">Plan</h2>
+      <span class="plan-count" id="countTop">0 slides</span>
+    </div>
+    <ol class="outline" id="outline" aria-labelledby="planTitle"></ol>
+    <p class="outline-empty" id="outlineEmpty" hidden>No slides yet — pick a layout below to start.</p>
+
+    <div class="pane">
+      <p class="lbl" id="layoutsLabel">Add a slide</p>
+      <div class="layouts" id="layoutGrid" role="group" aria-labelledby="layoutsLabel"></div>
     </div>
 
-    <div id="editor" aria-label="Slides"></div>
-
-    <div class="controls">
-      <label class="field">Add layout
-        <select id="layout">
-          <option value="cover">cover</option>
-          <option value="section">section</option>
-          <option value="list">list</option>
-          <option value="data">data</option>
-          <option value="quote">quote</option>
-          <option value="two-col">two-col</option>
-          <option value="full">full</option>
-          <option value="end">end</option>
-        </select>
-      </label>
-      <button id="addSlide" class="btn ghost" type="button">+ Add slide</button>
-      <span class="spacer"></span>
-      <button id="load" class="btn ghost" type="button">Load example</button>
-      <button id="build" class="btn solid" type="button">Build deck</button>
-    </div>
-
-    <div class="assets">
-      <div class="row">
-        <span class="caption">Images <span id="assetCount"></span></span>
-        <button id="assetBtn" class="btn ghost small" type="button">+ Add image</button>
-        <input id="assetInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
+    <div class="opt">
+      <p class="lbl" id="themeLabel">Deck theme</p>
+      <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
+        <button class="seg-btn is-on" type="button" data-theme="paper" aria-pressed="true"><span class="sw sw-paper"></span>paper</button>
+        <button class="seg-btn" type="button" data-theme="ink" aria-pressed="false"><span class="sw sw-ink"></span>ink</button>
+        <button class="seg-btn" type="button" data-theme="night" aria-pressed="false"><span class="sw sw-night"></span>night</button>
       </div>
+    </div>
+
+    <div class="opt">
+      <p class="lbl" id="imagesLabel">Images <span id="assetCount"></span></p>
       <div class="chips" id="chips"></div>
-      <p class="hint" style="margin:0">Reference an image in a slide by its file name, e.g. <code>url('plate.svg')</code>.</p>
+      <button id="assetBtn" class="btn btn-line btn-sm" type="button">Add image</button>
+      <input id="assetInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
     </div>
 
-    <div class="controls">
-      <label class="field">Theme
-        <select id="theme">
-          <option value="paper">paper</option>
-          <option value="ink">ink</option>
-          <option value="night">night</option>
-        </select>
-      </label>
+    <div class="opt" id="tokenRow" hidden>
+      <label class="lbl" for="token">API token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="Bearer token for POST /api/build">
     </div>
 
-    <div class="controls" id="tokenRow" hidden>
-      <label class="field grow">API token
-        <input id="token" type="password" autocomplete="off" placeholder="Bearer token for POST /api/build">
-      </label>
-    </div>
+    <p class="plan-foot">Tip — Ctrl / ⌘ + Enter builds the deck.</p>
+  </aside>
 
-    <p class="status" id="status" role="status" aria-live="polite"></p>
+  <section class="sheet" id="sheet" aria-label="Slide editor">
+    <div class="sheet-bar" id="sheetBar">
+      <div class="sheet-id">
+        <span class="sheet-n" id="slideNo">01</span>
+        <span class="sheet-sep">/</span>
+        <span id="slideTotal">01</span>
+        <span class="sheet-kind" id="slideKind">cover</span>
+      </div>
+      <div class="sheet-tools">
+        <button id="upSlide" class="tool" type="button" title="Move slide up" aria-label="Move slide up">↑</button>
+        <button id="downSlide" class="tool" type="button" title="Move slide down" aria-label="Move slide down">↓</button>
+        <button id="delSlide" class="tool tool-danger" type="button" title="Remove slide" aria-label="Remove slide">✕</button>
+      </div>
+    </div>
+    <textarea id="code" class="code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Slide HTML fragment"></textarea>
+    <div class="sheet-empty" id="sheetEmpty" hidden>
+      <p><strong>Nothing on the table.</strong> Add a slide from the layout list to start composing.</p>
+    </div>
+    <p class="sheet-foot" id="sheetFoot">One <code>&lt;section class="slide …"&gt;</code> per fragment. <code>data-n</code> folios are rewritten on build.</p>
   </section>
 
-  <section class="results" aria-live="polite">
+  <section class="press" aria-label="Output">
+    <div class="press-head"><h2>Output</h2></div>
     <div class="empty" id="empty">
-      <p class="eyebrow">Output</p>
-      <h2>What comes back</h2>
-      <p>A self-contained <code>deck.html</code> (fonts inlined, no network), a <code>deck.pdf</code> with one 16:9 page per slide, one PNG per slide, a ZIP of all of it, and the audit — the same editorial contract the CLI enforces.</p>
-      <p class="footnote">The first request after an idle period may wait for the machine to wake up.</p>
+      <p class="empty-line">Nothing built yet.</p>
+      <p class="empty-sub">Press <strong>Build deck</strong> and the verdict, the files and one plate per slide land here.</p>
     </div>
-    <div id="result" hidden></div>
+    <div id="result" hidden aria-live="polite"></div>
+    <p class="press-foot">Deckhand <span id="footVer">v0.4.0</span> · MIT · zero dependencies</p>
   </section>
 </main>
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const editorEl = $('editor'), layoutSel = $('layout'), addBtn = $('addSlide');
-  const themeSel = $('theme'), buildBtn = $('build'), loadBtn = $('load');
-  const statusEl = $('status'), resultEl = $('result'), emptyEl = $('empty');
-  const tokenRow = $('tokenRow'), tokenInput = $('token'), countEl = $('count');
+  const outlineEl = $('outline'), codeEl = $('code'), sheetEl = $('sheet');
+  const statusEl = $('status'), countEl = $('count'), countTop = $('countTop');
+  const themeSeg = $('themeSeg'), tokenRow = $('tokenRow'), tokenInput = $('token');
   const chipsEl = $('chips'), assetInput = $('assetInput'), assetBtn = $('assetBtn'), assetCount = $('assetCount');
+  const resultEl = $('result'), emptyEl = $('empty'), buildBtn = $('build');
+  const slideNo = $('slideNo'), slideTotal = $('slideTotal'), slideKind = $('slideKind');
+
   let token = localStorage.getItem('deckhand.token') || '';
-  let cfg = { keepTtlMinutes: 10080 };
+  let cfg = { keepTtlMinutes: 10080, maxSlides: 24 };
   let slides = [];
+  let selected = 0;
   let assets = {};
+  let theme = 'paper';
   let draftTimer;
 
   tokenInput.value = token;
 
+  const LAYOUT_KEYS = ['cover', 'section', 'list', 'data', 'quote', 'two-col', 'full', 'end'];
   const LAYOUTS = {
     cover: `<section class="slide slide--cover" data-n="01">
   <div class="kicker">Deckhand</div>
@@ -293,9 +462,8 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // Retry through a cloud-box cold start: the proxy answers 503 + Retry-After
-  // while the machine resumes; a sleeping box that cannot resume in time does
-  // the same until the next request.
+  // Retry through a cloud-box cold start: a sleeping box answers 503 +
+  // Retry-After (or waits) while it resumes.
   async function api(path, options = {}) {
     const deadline = Date.now() + 120000;
     let attempts = 0;
@@ -340,6 +508,29 @@
     return m ? m[1] : 'slide';
   }
 
+  const parser = new DOMParser();
+  // textContent drops the space a <br> stands for ("contenu.<br>C'est" →
+  // "contenu.C'est"); walk the nodes and count a <br> as a space.
+  function textOf(node) {
+    let out = '';
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) out += child.textContent;
+      else if (child.nodeType === 1) out += child.tagName === 'BR' ? ' ' : textOf(child);
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+  function titleOf(html) {
+    try {
+      const doc = parser.parseFromString(html, 'text/html');
+      for (const node of doc.querySelectorAll('h1,h2,h3,.display,.figure,blockquote,.h1,.h2')) {
+        if (node.classList.contains('sr-only')) continue;
+        const text = textOf(node);
+        if (text) return text;
+      }
+    } catch { /* malformed fragment */ }
+    return 'Untitled slide';
+  }
+
   // Every slide carries data-n equal to its position; add it if missing.
   function renumber() {
     slides = slides.map((html, i) => {
@@ -352,83 +543,118 @@
   function saveDraft() {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      try { localStorage.setItem('deckhand.draft', JSON.stringify({ slides, assets, theme: themeSel.value })); } catch { /* quota */ }
+      try { localStorage.setItem('deckhand.draft', JSON.stringify({ slides, assets, theme })); } catch { /* quota */ }
     }, 300);
   }
 
-  function updateCount() {
-    const n = slides.length;
-    countEl.textContent = n ? n + (n === 1 ? ' slide' : ' slides') : 'no slides';
+  function renderCount() {
+    const text = slides.length ? slides.length + (slides.length === 1 ? ' slide' : ' slides') : '0 slides';
+    countEl.textContent = text;
+    countTop.textContent = text;
+  }
+
+  function renderOutline() {
+    outlineEl.textContent = '';
+    slides.forEach((html, i) => {
+      const li = document.createElement('li');
+      li.className = 'sheet-item' + (i === selected ? ' is-active' : '');
+      const pick = el('button', { class: 'sheet-pick', type: 'button' });
+      if (i === selected) pick.setAttribute('aria-current', 'true');
+      pick.append(
+        el('span', { class: 'sheet-n', text: String(i + 1).padStart(2, '0') }),
+        el('span', { class: 'sheet-text' },
+          el('span', { class: 'sheet-kind', text: kindOf(html) }),
+          el('span', { class: 'sheet-title', text: titleOf(html) })));
+      pick.addEventListener('click', () => selectSlide(i));
+      li.append(pick);
+      outlineEl.append(li);
+    });
+    $('outlineEmpty').hidden = slides.length > 0;
+    renderCount();
   }
 
   function renderEditor() {
-    editorEl.textContent = '';
-    if (!slides.length) {
-      editorEl.append(el('p', { class: 'hint', style: 'padding:14px 16px;margin:0', text: 'No slides — add one with the layout picker below, or load the example.' }));
-      updateCount();
-      return;
+    const has = slides.length > 0;
+    sheetEl.classList.toggle('is-empty', !has);
+    $('sheetBar').hidden = !has;
+    $('sheetFoot').hidden = !has;
+    codeEl.hidden = !has;
+    $('sheetEmpty').hidden = has;
+    if (has) {
+      codeEl.value = slides[selected];
+      slideNo.textContent = String(selected + 1).padStart(2, '0');
+      slideTotal.textContent = String(slides.length).padStart(2, '0');
+      slideKind.textContent = kindOf(slides[selected]);
+      $('upSlide').disabled = selected === 0;
+      $('downSlide').disabled = selected === slides.length - 1;
+      $('delSlide').disabled = false;
     }
-    slides.forEach((html, i) => {
-      const card = el('div', { class: 'slide-card' });
-      const up = el('button', { class: 'mini', type: 'button', title: 'Move up', text: '↑' });
-      const down = el('button', { class: 'mini', type: 'button', title: 'Move down', text: '↓' });
-      const del = el('button', { class: 'mini', type: 'button', title: 'Remove slide', text: '✕' });
-      up.addEventListener('click', () => moveSlide(i, -1));
-      down.addEventListener('click', () => moveSlide(i, 1));
-      del.addEventListener('click', () => removeSlide(i));
-      const kindEl = el('span', { class: 'slide-kind', text: kindOf(html) });
-      const head = el('div', { class: 'slide-head' },
-        el('span', { class: 'slide-no', text: String(i + 1).padStart(2, '0') }),
-        kindEl, el('span', { class: 'spacer' }), up, down, del);
-      const ta = el('textarea', { rows: '7', spellcheck: 'false', 'aria-label': 'Slide ' + (i + 1) });
-      ta.value = html;
-      ta.addEventListener('input', () => { slides[i] = ta.value; updateCount(); saveDraft(); });
-      ta.addEventListener('blur', () => { kindEl.textContent = kindOf(slides[i]); });
-      card.append(head, ta);
-      editorEl.append(card);
+  }
+
+  function renderTheme() {
+    [...themeSeg.querySelectorAll('.seg-btn')].forEach((b) => {
+      const on = b.dataset.theme === theme;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    updateCount();
-  }
-
-  function moveSlide(i, dir) {
-    const j = i + dir;
-    if (j < 0 || j >= slides.length) return;
-    [slides[i], slides[j]] = [slides[j], slides[i]];
-    renumber();
-    renderEditor();
-    saveDraft();
-    const cards = editorEl.querySelectorAll('.slide-card');
-    cards[j]?.querySelector('textarea')?.focus();
-  }
-
-  function removeSlide(i) {
-    slides.splice(i, 1);
-    renumber();
-    renderEditor();
-    saveDraft();
-  }
-
-  function addSlide() {
-    slides.push(LAYOUTS[layoutSel.value] || LAYOUTS.cover);
-    renumber();
-    renderEditor();
-    saveDraft();
-    const cards = editorEl.querySelectorAll('.slide-card');
-    const last = cards[cards.length - 1];
-    last?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    last?.querySelector('textarea')?.focus();
   }
 
   function renderAssets() {
     chipsEl.textContent = '';
     const names = Object.keys(assets);
-    assetCount.textContent = names.length ? names.length + (names.length === 1 ? ' image' : ' images') : '';
+    assetCount.textContent = names.length ? '· ' + names.length : '';
     for (const name of names) {
-      const x = el('button', { type: 'button', title: 'Remove ' + name, text: '✕' });
+      const x = el('button', { type: 'button', title: 'Remove ' + name, 'aria-label': 'Remove image ' + name, text: '✕' });
       x.addEventListener('click', () => { delete assets[name]; renderAssets(); saveDraft(); });
-      const chip = el('span', { class: 'chip' }, el('img', { src: assets[name], alt: '' }), el('span', { text: name }), x);
-      chipsEl.append(chip);
+      chipsEl.append(el('span', { class: 'chip' }, el('img', { src: assets[name], alt: '' }), el('span', { class: 'chip-name', text: name }), x));
     }
+  }
+
+  function renderAll() {
+    renderOutline();
+    renderEditor();
+    renderTheme();
+    renderAssets();
+  }
+
+  function selectSlide(i) {
+    if (i < 0 || i >= slides.length) return;
+    selected = i;
+    renderOutline();
+    renderEditor();
+  }
+
+  function addSlide(layout) {
+    slides.push(LAYOUTS[layout] || LAYOUTS.cover);
+    renumber();
+    selected = slides.length - 1;
+    renderAll();
+    saveDraft();
+    outlineEl.children[selected]?.scrollIntoView({ block: 'nearest' });
+    codeEl.focus();
+  }
+
+  function moveSlide(dir) {
+    const j = selected + dir;
+    if (j < 0 || j >= slides.length) return;
+    [slides[selected], slides[j]] = [slides[j], slides[selected]];
+    selected = j;
+    renumber();
+    renderOutline();
+    renderEditor();
+    saveDraft();
+    outlineEl.children[selected]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function deleteSlide() {
+    if (!slides.length) return;
+    slides.splice(selected, 1);
+    renumber();
+    if (slides.length && selected >= slides.length) selected = slides.length - 1;
+    if (!slides.length) selected = 0;
+    renderAll();
+    saveDraft();
+    if (slides.length) codeEl.focus();
   }
 
   function readAsDataUrl(file) {
@@ -453,8 +679,7 @@
       if (!file.type.startsWith('image/')) continue;
       if (file.size > 2 * 1024 * 1024) { setStatus(file.name + ' is larger than 2 MiB — skipped.', 'err'); continue; }
       try {
-        const dataUrl = await readAsDataUrl(file);
-        assets[safeImageName(file.name)] = dataUrl;
+        assets[safeImageName(file.name)] = await readAsDataUrl(file);
       } catch {
         setStatus('Could not read ' + file.name, 'err');
       }
@@ -471,24 +696,25 @@
     const audit = data.audit || {};
     const ok = !!audit.ok;
     const kept = !!data.kept;
+    const exp = new Date(data.expiresAt);
+    const when = exp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const expiry = kept
-      ? 'kept until ' + new Date(data.expiresAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-      : 'kept until ' + new Date(data.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const verdict = el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad') },
-      el('strong', { text: ok ? 'No defects.' : 'Audit found defects.' }),
-      el('span', { class: 'meta', text:
-        data.slides + (data.slides === 1 ? ' slide' : ' slides') +
-        ' · PDF ' + ((audit.pdf && audit.pdf.pages) ?? '?') + ' page(s) · ' + expiry }));
-    resultEl.append(verdict);
+      ? 'Kept until ' + exp.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + when
+      : 'Expires at ' + when;
+
+    resultEl.append(el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad') },
+      el('p', { class: 'verdict-line', text: 'Audit · ' + data.slides + (data.slides === 1 ? ' slide' : ' slides') + ' · PDF ' + ((audit.pdf && audit.pdf.pages) ?? '?') + ' pages' }),
+      el('p', { class: 'verdict-big', text: ok ? 'No defects.' : 'Defects to fix.' }),
+      el('p', { class: 'verdict-meta', text: expiry })));
 
     const files = data.files || {};
     const links = el('div', { class: 'links' });
-    if (files.html) links.append(el('a', { class: 'primary', href: files.html, target: '_blank', rel: 'noopener', text: 'Open deck ↗' }));
-    if (files.pdf) links.append(el('a', { href: files.pdf, download: 'deck.pdf', text: 'PDF' }));
-    if (files.zip) links.append(el('a', { href: files.zip, download: 'deck.zip', text: 'ZIP' }));
-    if (files.html) links.append(el('a', { href: files.html, download: 'deck.html', text: 'HTML' }));
+    if (files.html) links.append(el('a', { class: 'btn btn-ink', href: files.html, target: '_blank', rel: 'noopener', text: 'Open deck ↗' }));
+    if (files.pdf) links.append(el('a', { class: 'btn btn-line', href: files.pdf, download: 'deck.pdf', text: 'PDF' }));
+    if (files.zip) links.append(el('a', { class: 'btn btn-line', href: files.zip, download: 'deck.zip', text: 'ZIP' }));
+    if (files.html) links.append(el('a', { class: 'btn btn-line', href: files.html, download: 'deck.html', text: 'HTML' }));
 
-    const keep = el('button', { class: 'btn ghost small', type: 'button', text: kept ? 'Kept' : 'Keep ' + Math.round((cfg.keepTtlMinutes || 10080) / 1440) + ' days' });
+    const keep = el('button', { class: 'btn btn-line', type: 'button', text: kept ? 'Kept' : 'Keep ' + Math.round((cfg.keepTtlMinutes || 10080) / 1440) + ' days' });
     keep.disabled = kept;
     keep.addEventListener('click', async () => {
       keep.disabled = true;
@@ -507,38 +733,41 @@
         setStatus('Keep failed: ' + err.message, 'err');
       }
     });
-    links.append(keep);
+    if (!kept) links.append(keep);
     resultEl.append(links);
 
     const sizes = data.bytes || {};
     if (sizes.html) {
-      resultEl.append(el('span', { class: 'footnote', text:
+      resultEl.append(el('p', { class: 'filesize', text:
         'HTML ' + Math.round(sizes.html / 1024) + ' KB · PDF ' + Math.round((sizes.pdf || 0) / 1024) + ' KB' +
         (sizes.zip ? ' · ZIP ' + Math.round(sizes.zip / 1024) + ' KB' : '') }));
     }
 
     const issues = [];
-    (audit.global_issues || []).forEach((g) => issues.push({ n: 'global', text: g }));
+    (audit.global_issues || []).forEach((g) => issues.push({ n: 'ALL', text: g }));
     (audit.slides || []).forEach((s) => {
       const parts = [...(s.issues || []), ...(s.overflow || []).map((x) => 'overflow ' + x), ...(s.clipped || []).map((x) => 'clipped ' + x)];
       if (parts.length) issues.push({ n: String(s.n).padStart(2, '0'), text: parts.join(', ') });
     });
     if (issues.length) {
-      resultEl.append(el('p', { class: 'caption', text: issues.length + ' point(s) to fix' }));
+      resultEl.append(el('p', { class: 'lbl', text: issues.length + ' point' + (issues.length === 1 ? '' : 's') + ' to fix' }));
       const ul = el('ul', { class: 'issues' });
       issues.forEach((it) => ul.append(el('li', {}, el('span', { class: 'n', text: it.n }), el('span', { text: it.text }))));
       resultEl.append(ul);
     }
 
-    const png = (files.png || []);
+    const png = files.png || [];
     if (png.length) {
-      resultEl.append(el('p', { class: 'caption', text: 'Slides' }));
+      const plates = el('div', { class: 'plates' });
+      plates.append(el('p', { class: 'lbl', text: 'Plates' }));
       const grid = el('div', { class: 'thumbs' });
       png.forEach((url, i) => {
-        grid.append(el('a', { href: files.html || url, target: '_blank', rel: 'noopener' },
-          el('img', { src: url, alt: 'Slide ' + (i + 1), loading: 'lazy' })));
+        grid.append(el('a', { class: 'thumb', href: files.html || url, target: '_blank', rel: 'noopener', title: 'Slide ' + (i + 1) },
+          el('img', { src: url, alt: 'Slide ' + (i + 1), loading: 'lazy' }),
+          el('span', { class: 'thumb-n', text: String(i + 1).padStart(2, '0') })));
       });
-      resultEl.append(grid);
+      plates.append(grid);
+      resultEl.append(plates);
     }
   }
 
@@ -549,9 +778,10 @@
       if (Array.isArray(data.slides) && data.slides.length) {
         slides = data.slides;
         assets = data.images && typeof data.images === 'object' ? data.images : {};
+        theme = 'paper';
+        selected = 0;
         renumber();
-        renderEditor();
-        renderAssets();
+        renderAll();
         saveDraft();
         setStatus(slides.length + ' slides loaded — press Build deck.', '');
       }
@@ -561,20 +791,23 @@
   }
 
   async function build() {
-    if (!slides.length) { setStatus('Add at least one slide first.', 'err'); return; }
-    if (slides.length > (cfg.maxSlides || 24)) { setStatus('Too many slides (the server allows ' + (cfg.maxSlides || 24) + ').', 'err'); return; }
+    if (!slides.length) { setStatus('Add a slide first.', 'err'); return; }
+    if (slides.length > (cfg.maxSlides || 24)) { setStatus('Too many slides — the server allows ' + (cfg.maxSlides || 24) + '.', 'err'); return; }
 
     renumber();
-    renderEditor();
+    codeEl.value = slides[selected];
+    renderOutline();
     token = tokenInput.value.trim();
     localStorage.setItem('deckhand.token', token);
 
     const headers = { 'content-type': 'application/json' };
     if (token) headers.authorization = 'Bearer ' + token;
-    const payload = { slides, theme: themeSel.value };
+    const payload = { slides, theme };
     if (Object.keys(assets).length) payload.images = assets;
 
+    const label = buildBtn.textContent;
     buildBtn.disabled = true;
+    buildBtn.textContent = 'Building…';
     setStatus('Building ' + slides.length + (slides.length === 1 ? ' slide…' : ' slides…'), 'wait');
     try {
       const res = await api('/api/build', { method: 'POST', headers, body: JSON.stringify(payload) });
@@ -582,7 +815,8 @@
       if (!res.ok) {
         if (res.status === 401) {
           tokenRow.hidden = false;
-          setStatus('This server asks for a token: fill the API token above and build again.', 'err');
+          setStatus('This server asks for a token — fill the API token on the left and build again.', 'err');
+          tokenInput.focus();
         } else {
           setStatus(data.error || ('Build failed (' + res.status + ')'), 'err');
         }
@@ -595,18 +829,47 @@
       setStatus('Build failed: ' + err.message, 'err');
     } finally {
       buildBtn.disabled = false;
+      buildBtn.textContent = label;
     }
   }
 
-  addBtn.addEventListener('click', addSlide);
+  // static wiring
+  LAYOUT_KEYS.forEach((k) => {
+    const b = el('button', { class: 'layout-btn', type: 'button', 'data-layout': k, text: k });
+    b.addEventListener('click', () => addSlide(k));
+    $('layoutGrid').append(b);
+  });
+  [...themeSeg.querySelectorAll('.seg-btn')].forEach((b) => {
+    b.addEventListener('click', () => { theme = b.dataset.theme; renderTheme(); saveDraft(); });
+  });
+  $('upSlide').addEventListener('click', () => moveSlide(-1));
+  $('downSlide').addEventListener('click', () => moveSlide(1));
+  $('delSlide').addEventListener('click', deleteSlide);
   buildBtn.addEventListener('click', build);
-  loadBtn.addEventListener('click', loadSample);
-  themeSel.addEventListener('change', saveDraft);
+  $('load').addEventListener('click', loadSample);
   assetBtn.addEventListener('click', () => assetInput.click());
   assetInput.addEventListener('change', () => { addAssetFiles(assetInput.files); assetInput.value = ''; });
+  codeEl.addEventListener('input', () => {
+    if (!slides.length) return;
+    slides[selected] = codeEl.value;
+    const item = outlineEl.children[selected];
+    if (item) {
+      const k = item.querySelector('.sheet-kind');
+      const t = item.querySelector('.sheet-title');
+      if (k) k.textContent = kindOf(codeEl.value);
+      if (t) t.textContent = titleOf(codeEl.value);
+    }
+    slideKind.textContent = kindOf(codeEl.value);
+    saveDraft();
+  });
+  tokenInput.addEventListener('input', () => { token = tokenInput.value.trim(); localStorage.setItem('deckhand.token', token); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !buildBtn.disabled) { e.preventDefault(); build(); }
+  });
 
   (async function start() {
     try { const r = await fetch('/api/config'); if (r.ok) cfg = await r.json(); } catch { /* offline page */ }
+    if (cfg.version) { $('version').textContent = 'v' + cfg.version; $('footVer').textContent = 'v' + cfg.version; }
     if (cfg.authRequired) tokenRow.hidden = false;
 
     let restored = false;
@@ -615,14 +878,15 @@
       if (draft && Array.isArray(draft.slides) && draft.slides.length) {
         slides = draft.slides;
         assets = draft.assets && typeof draft.assets === 'object' ? draft.assets : {};
-        if (draft.theme) themeSel.value = draft.theme;
-        renderEditor();
-        renderAssets();
+        theme = ['paper', 'ink', 'night'].includes(draft.theme) ? draft.theme : 'paper';
+        selected = 0;
+        renderAll();
         restored = true;
+        setStatus(slides.length + ' slides restored from your draft.', '');
       }
     } catch { /* ignored */ }
     if (!restored) await loadSample();
-    updateCount();
+    renderCount();
   })();
 })();
 </script>
