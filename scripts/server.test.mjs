@@ -93,8 +93,54 @@ try {
   const png = await fetch(base + data.files.png[0]);
   assert(png.status === 200 && png.headers.get('content-type') === 'image/png', 'PNG should be served');
 
+  assert(data.files.zip && data.files.zip === '/d/' + data.id + '/deck.zip', 'zip link missing');
+  const zip = await fetch(base + data.files.zip);
+  const zipBuf = Buffer.from(await zip.arrayBuffer());
+  assert(zip.status === 200 && zipBuf.subarray(0, 2).toString() === 'PK', 'deck.zip should be a ZIP archive');
+
   const meta = await (await fetch(base + '/api/build/' + data.id)).json();
-  assert(meta.id === data.id && meta.files, 'GET /api/build/<id> should return the metadata');
+  assert(meta.id === data.id && meta.files && meta.status === 'done', 'GET /api/build/<id> should return the metadata');
+
+  // Keep extends the lifetime and marks the build as kept.
+  const before = Date.parse(data.expiresAt);
+  const keptRes = await fetch(base + '/api/build/' + data.id + '/keep', {
+    method: 'POST', headers: { 'x-deckhand-token': TOKEN },
+  });
+  const kept = await keptRes.json();
+  assert(keptRes.status === 200 && kept.kept === true && Date.parse(kept.expiresAt) > before, 'keep should extend expiresAt');
+
+  // Async build + one uploaded image the full layout references.
+  const sample = await (await fetch(base + '/api/sample')).json();
+  assert(sample.images && sample.images['plate.svg'] && sample.slides.length === 8, 'sample should ship its plate.svg image');
+  const fullSlide = sample.slides.find((s) => s.includes('plate.svg'));
+  assert(fullSlide, 'sample should have a slide referencing plate.svg');
+  const asyncRes = await fetch(base + '/api/build', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },
+    body: JSON.stringify({ slides: [fullSlide], images: { 'plate.svg': sample.images['plate.svg'] }, async: true }),
+  });
+  const queued = await asyncRes.json();
+  assert(asyncRes.status === 202, 'async build should be 202, got ' + asyncRes.status + ' ' + JSON.stringify(queued));
+  assert(queued.id && (queued.status === 'queued' || queued.status === 'running'), 'async build should return an id immediately');
+  let asyncDone = null;
+  for (let i = 0; i < 240; i++) {
+    await sleep(500);
+    const poll = await (await fetch(base + '/api/build/' + queued.id)).json();
+    if (poll.status === 'done' || poll.status === 'failed') { asyncDone = poll; break; }
+  }
+  assert(asyncDone && asyncDone.status === 'done', 'async build should finish, got ' + JSON.stringify(asyncDone));
+  assert(asyncDone.audit && asyncDone.audit.ok === true, 'async build audit should be clean: ' + JSON.stringify(asyncDone.audit));
+  const asset = await fetch(base + '/d/' + queued.id + '/plate.svg');
+  assert(asset.status === 200, 'the uploaded image should be served next to the deck');
+  assert(asyncDone.images === 1, 'meta should report the uploaded image count');
+
+  // Bad image names / data are refused before any build starts.
+  const badImg = await fetch(base + '/api/build', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },
+    body: JSON.stringify({ slides: SLIDES, images: { 'evil.exe': 'data:image/png;base64,AAAA' } }),
+  });
+  assert(badImg.status === 400, 'unsupported image type should be 400, got ' + badImg.status);
 
   const badRes = await fetch(base + '/api/build', {
     method: 'POST',
@@ -103,7 +149,7 @@ try {
   });
   assert(badRes.status === 400, 'empty slides should be 400, got ' + badRes.status);
 
-  console.log('✓ server smoke test passed (' + data.slides + ' slides, audit ' + (data.audit.ok ? 'clean' : 'dirty') + ')');
+  console.log('✓ server smoke test passed (' + data.slides + ' slides, audit ' + (data.audit.ok ? 'clean' : 'dirty') + ', keep, zip, images, async)');
 } catch (err) {
   failed = true;
   console.error('✗ server smoke test failed:', err.message);

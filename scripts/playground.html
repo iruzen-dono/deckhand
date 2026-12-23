@@ -43,12 +43,26 @@
   .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
   .hint #count { color: var(--ink); }
   .hint code { font-size: 12px; background: #e9e2d1; padding: 1px 4px; }
-  textarea {
-    flex: 1; width: 100%; min-height: 400px; resize: vertical;
-    border: 1px solid var(--ink); background: var(--field); color: var(--ink);
-    font-size: 12.5px; line-height: 1.55; padding: 14px 16px; outline: none;
+  #editor { border: 1px solid var(--ink); background: var(--field); max-height: 58vh; overflow: auto; }
+  .slide-card { border-bottom: 1px solid var(--rule); }
+  .slide-card:last-child { border-bottom: 0; }
+  .slide-head {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    background: #efe8d6; border-bottom: 1px solid var(--rule);
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
   }
-  textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .slide-no { color: var(--ink); font-weight: 600; }
+  .slide-kind { color: var(--accent); }
+  .slide-card textarea {
+    display: block; width: 100%; min-height: 132px; resize: vertical; border: 0; background: transparent;
+    color: var(--ink); font-size: 12.5px; line-height: 1.5; padding: 10px 12px; outline: none;
+  }
+  .slide-card textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .mini {
+    border: 1px solid transparent; background: transparent; cursor: pointer;
+    font: inherit; font-size: 13px; line-height: 1; padding: 3px 6px; color: var(--muted);
+  }
+  .mini:hover { border-color: var(--rule); color: var(--ink); }
   .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
   .field { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--muted); }
   .field select, .field input {
@@ -65,6 +79,17 @@
   .btn.ghost:hover { background: #e9e2d1; }
   .btn.solid:hover { background: var(--accent); border-color: var(--accent); }
   .btn:disabled { opacity: 0.45; cursor: progress; }
+  .btn.small { padding: 7px 12px; font-size: 12.5px; }
+  .assets { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--rule); padding-top: 12px; }
+  .assets .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule);
+    background: var(--field); padding: 3px 6px; font-size: 12px;
+  }
+  .chip img { width: 24px; height: 24px; object-fit: cover; display: block; }
+  .chip button { border: 0; background: transparent; cursor: pointer; color: var(--muted); font-size: 12px; padding: 0 2px; }
+  .chip button:hover { color: var(--bad); }
   .status { margin: 0; min-height: 1.4em; font-size: 13px; }
   .status.ok { color: var(--good); }
   .status.err { color: var(--bad); }
@@ -76,11 +101,12 @@
   .verdict.bad { border-left-color: var(--bad); }
   .verdict strong { display: block; font-family: "Instrument Serif", Georgia, serif; font-size: 23px; font-weight: 400; line-height: 1.15; }
   .verdict .meta { color: var(--muted); font-size: 12.5px; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .links a { padding: 8px 12px; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; font-size: 12.5px; }
   .links a.primary { background: var(--ink); color: var(--paper); }
   .links a:hover { border-color: var(--accent); color: var(--accent); }
   .links a.primary:hover { background: var(--accent); color: var(--paper); }
+  .links .btn { padding: 8px 12px; font-size: 12.5px; }
   .caption { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
   .issues { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); font-size: 13px; }
   .issues li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
@@ -97,6 +123,7 @@
     .results { border-left: 0; border-top: 1px solid var(--ink); }
     .masthead { padding: 14px 18px; }
     .editing, .results { padding: 20px 18px 28px; }
+    #editor { max-height: none; }
   }
 </style>
 </head>
@@ -109,11 +136,40 @@
 <main>
   <section class="editing">
     <div>
-      <h1>Paste fragments.<br>Build a deck.</h1>
-      <p class="hint">One <code>&lt;section class="slide …"&gt;</code> per slide, separated by a line <code>---</code>. <span id="count"></span></p>
+      <h1>Shape each slide.<br>Build a deck.</h1>
+      <p class="hint">One <code>&lt;section class="slide …"&gt;</code> per slide — folios are renumbered automatically. <span id="count"></span></p>
     </div>
 
-    <textarea id="src" spellcheck="false" aria-label="Slide fragments" placeholder='<section class="slide slide--cover" data-n="01">&#10;  <div class="kicker">Deckhand</div>&#10;  <h1 class="display">Hello.</h1>&#10;</section>'></textarea>
+    <div id="editor" aria-label="Slides"></div>
+
+    <div class="controls">
+      <label class="field">Add layout
+        <select id="layout">
+          <option value="cover">cover</option>
+          <option value="section">section</option>
+          <option value="list">list</option>
+          <option value="data">data</option>
+          <option value="quote">quote</option>
+          <option value="two-col">two-col</option>
+          <option value="full">full</option>
+          <option value="end">end</option>
+        </select>
+      </label>
+      <button id="addSlide" class="btn ghost" type="button">+ Add slide</button>
+      <span class="spacer"></span>
+      <button id="load" class="btn ghost" type="button">Load example</button>
+      <button id="build" class="btn solid" type="button">Build deck</button>
+    </div>
+
+    <div class="assets">
+      <div class="row">
+        <span class="caption">Images <span id="assetCount"></span></span>
+        <button id="assetBtn" class="btn ghost small" type="button">+ Add image</button>
+        <input id="assetInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
+      </div>
+      <div class="chips" id="chips"></div>
+      <p class="hint" style="margin:0">Reference an image in a slide by its file name, e.g. <code>url('plate.svg')</code>.</p>
+    </div>
 
     <div class="controls">
       <label class="field">Theme
@@ -123,9 +179,6 @@
           <option value="night">night</option>
         </select>
       </label>
-      <span class="spacer"></span>
-      <button id="load" class="btn ghost" type="button">Load example</button>
-      <button id="build" class="btn solid" type="button">Build deck</button>
     </div>
 
     <div class="controls" id="tokenRow" hidden>
@@ -141,7 +194,7 @@
     <div class="empty" id="empty">
       <p class="eyebrow">Output</p>
       <h2>What comes back</h2>
-      <p>A self-contained <code>deck.html</code> (fonts inlined, no network), a <code>deck.pdf</code> with one 16:9 page per slide, one PNG per slide and the audit — the same editorial contract the CLI enforces.</p>
+      <p>A self-contained <code>deck.html</code> (fonts inlined, no network), a <code>deck.pdf</code> with one 16:9 page per slide, one PNG per slide, a ZIP of all of it, and the audit — the same editorial contract the CLI enforces.</p>
       <p class="footnote">The first request after an idle period may wait for the machine to wake up.</p>
     </div>
     <div id="result" hidden></div>
@@ -151,11 +204,92 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const src = $('src'), theme = $('theme'), buildBtn = $('build'), loadBtn = $('load');
+  const editorEl = $('editor'), layoutSel = $('layout'), addBtn = $('addSlide');
+  const themeSel = $('theme'), buildBtn = $('build'), loadBtn = $('load');
   const statusEl = $('status'), resultEl = $('result'), emptyEl = $('empty');
   const tokenRow = $('tokenRow'), tokenInput = $('token'), countEl = $('count');
+  const chipsEl = $('chips'), assetInput = $('assetInput'), assetBtn = $('assetBtn'), assetCount = $('assetCount');
   let token = localStorage.getItem('deckhand.token') || '';
+  let cfg = { keepTtlMinutes: 10080 };
+  let slides = [];
+  let assets = {};
+  let draftTimer;
+
   tokenInput.value = token;
+
+  const LAYOUTS = {
+    cover: `<section class="slide slide--cover" data-n="01">
+  <div class="kicker">Deckhand</div>
+  <h1 class="display">Short, declarative title.</h1>
+  <div class="meta">
+    <div><strong>Subtitle line</strong>second line</div>
+    <div style="text-align:right"><strong>v1.0</strong>Month 2026</div>
+  </div>
+</section>`,
+    section: `<section class="slide slide--section" data-n="02">
+  <div class="kicker">Diagnostic</div>
+  <div class="num">01</div>
+  <h1 class="h1">One claim.<br>Then its consequence.</h1>
+</section>`,
+    list: `<section class="slide slide--list" data-n="03">
+  <div class="kicker">Four symptoms</div>
+  <h2 class="h2">What betrays a deck written in thirty seconds.</h2>
+  <div class="items">
+    <div class="item">
+      <span class="n">01</span>
+      <span class="t">The white background</span>
+      <span class="d">Not a choice. The default.</span>
+    </div>
+    <div class="item">
+      <span class="n">02</span>
+      <span class="t">Second symptom</span>
+      <span class="d">One line of explanation.</span>
+    </div>
+    <div class="item">
+      <span class="n">03</span>
+      <span class="t">Third symptom</span>
+      <span class="d">One line of explanation.</span>
+    </div>
+  </div>
+</section>`,
+    data: `<section class="slide slide--data" data-n="04">
+  <div class="kicker">The system</div>
+  <h2 class="figure">8<span class="unit">&nbsp;layouts</span></h2>
+  <div class="row">
+    <p class="lede">One sentence that explains what the number means.</p>
+    <div class="notes">
+      <p class="small">Supporting fact with a left rule.</p>
+      <p class="small">Second supporting fact.</p>
+    </div>
+  </div>
+</section>`,
+    quote: `<section class="slide slide--quote theme-ink" data-n="05">
+  <div class="kicker">Principle</div>
+  <h2 class="sr-only">Quote</h2>
+  <blockquote>Less, but better.</blockquote>
+  <div class="attrib">Dieter Rams</div>
+</section>`,
+    'two-col': `<section class="slide slide--two-col" data-n="06">
+  <div class="kicker">Before / After</div>
+  <h2 class="h2">Same content. Two levels of credibility.</h2>
+  <div class="cols">
+    <div class="col"><h3>Before</h3><p class="body">What the default output looks like.</p></div>
+    <div class="col"><h3>After</h3><p class="body">What Deckhand makes of it.</p></div>
+  </div>
+</section>`,
+    full: `<section class="slide slide--full" data-n="07">
+  <div class="media" style="background-image:url('plate.svg')"></div>
+  <div class="caption">
+    <h3>Caption title</h3>
+    <p>One line of context. Not a paragraph.</p>
+  </div>
+</section>`,
+    end: `<section class="slide slide--end theme-ink" data-n="08">
+  <div class="kicker">Deckhand</div>
+  <h1 class="display">Install it.</h1>
+  <span class="contact"><span>git clone github.com/iruzen-dono/deckhand</span><span>iruzen-dono.github.io/deckhand</span></span>
+</section>`,
+  };
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -185,15 +319,6 @@
     }
   }
 
-  function splitSlides(text) {
-    return text.split(/^[ \t]*(?:---+|<!--\s*slide\s*-->)[ \t]*$/mi).map((s) => s.trim()).filter(Boolean);
-  }
-
-  function updateCount() {
-    const n = splitSlides(src.value).length;
-    countEl.textContent = n ? n + (n === 1 ? ' fragment' : ' fragments') : '';
-  }
-
   function setStatus(text, kind = '') {
     statusEl.textContent = text;
     statusEl.className = 'status' + (kind ? ' ' + kind : '');
@@ -210,6 +335,134 @@
     return node;
   }
 
+  function kindOf(html) {
+    const m = /slide--([a-z-]+)/.exec(html);
+    return m ? m[1] : 'slide';
+  }
+
+  // Every slide carries data-n equal to its position; add it if missing.
+  function renumber() {
+    slides = slides.map((html, i) => {
+      const nn = String(i + 1).padStart(2, '0');
+      if (/data-n\s*=\s*["'][^"']*["']/.test(html)) return html.replace(/data-n\s*=\s*["'][^"']*["']/, 'data-n="' + nn + '"');
+      return html.replace(/<section\b([^>]*)>/i, '<section$1 data-n="' + nn + '">');
+    });
+  }
+
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { localStorage.setItem('deckhand.draft', JSON.stringify({ slides, assets, theme: themeSel.value })); } catch { /* quota */ }
+    }, 300);
+  }
+
+  function updateCount() {
+    const n = slides.length;
+    countEl.textContent = n ? n + (n === 1 ? ' slide' : ' slides') : 'no slides';
+  }
+
+  function renderEditor() {
+    editorEl.textContent = '';
+    if (!slides.length) {
+      editorEl.append(el('p', { class: 'hint', style: 'padding:14px 16px;margin:0', text: 'No slides — add one with the layout picker below, or load the example.' }));
+      updateCount();
+      return;
+    }
+    slides.forEach((html, i) => {
+      const card = el('div', { class: 'slide-card' });
+      const up = el('button', { class: 'mini', type: 'button', title: 'Move up', text: '↑' });
+      const down = el('button', { class: 'mini', type: 'button', title: 'Move down', text: '↓' });
+      const del = el('button', { class: 'mini', type: 'button', title: 'Remove slide', text: '✕' });
+      up.addEventListener('click', () => moveSlide(i, -1));
+      down.addEventListener('click', () => moveSlide(i, 1));
+      del.addEventListener('click', () => removeSlide(i));
+      const kindEl = el('span', { class: 'slide-kind', text: kindOf(html) });
+      const head = el('div', { class: 'slide-head' },
+        el('span', { class: 'slide-no', text: String(i + 1).padStart(2, '0') }),
+        kindEl, el('span', { class: 'spacer' }), up, down, del);
+      const ta = el('textarea', { rows: '7', spellcheck: 'false', 'aria-label': 'Slide ' + (i + 1) });
+      ta.value = html;
+      ta.addEventListener('input', () => { slides[i] = ta.value; updateCount(); saveDraft(); });
+      ta.addEventListener('blur', () => { kindEl.textContent = kindOf(slides[i]); });
+      card.append(head, ta);
+      editorEl.append(card);
+    });
+    updateCount();
+  }
+
+  function moveSlide(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= slides.length) return;
+    [slides[i], slides[j]] = [slides[j], slides[i]];
+    renumber();
+    renderEditor();
+    saveDraft();
+    const cards = editorEl.querySelectorAll('.slide-card');
+    cards[j]?.querySelector('textarea')?.focus();
+  }
+
+  function removeSlide(i) {
+    slides.splice(i, 1);
+    renumber();
+    renderEditor();
+    saveDraft();
+  }
+
+  function addSlide() {
+    slides.push(LAYOUTS[layoutSel.value] || LAYOUTS.cover);
+    renumber();
+    renderEditor();
+    saveDraft();
+    const cards = editorEl.querySelectorAll('.slide-card');
+    const last = cards[cards.length - 1];
+    last?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    last?.querySelector('textarea')?.focus();
+  }
+
+  function renderAssets() {
+    chipsEl.textContent = '';
+    const names = Object.keys(assets);
+    assetCount.textContent = names.length ? names.length + (names.length === 1 ? ' image' : ' images') : '';
+    for (const name of names) {
+      const x = el('button', { type: 'button', title: 'Remove ' + name, text: '✕' });
+      x.addEventListener('click', () => { delete assets[name]; renderAssets(); saveDraft(); });
+      const chip = el('span', { class: 'chip' }, el('img', { src: assets[name], alt: '' }), el('span', { text: name }), x);
+      chipsEl.append(chip);
+    }
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error || new Error('read failed'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function safeImageName(name) {
+    let out = name.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '');
+    const ext = (out.match(/\.[A-Za-z0-9]+$/) || [''])[0].toLowerCase();
+    let stem = out.slice(0, out.length - ext.length) || 'image';
+    stem = stem.slice(0, 60);
+    return stem + (ext || '.png');
+  }
+
+  async function addAssetFiles(fileList) {
+    for (const file of Array.from(fileList)) {
+      if (!file.type.startsWith('image/')) continue;
+      if (file.size > 2 * 1024 * 1024) { setStatus(file.name + ' is larger than 2 MiB — skipped.', 'err'); continue; }
+      try {
+        const dataUrl = await readAsDataUrl(file);
+        assets[safeImageName(file.name)] = dataUrl;
+      } catch {
+        setStatus('Could not read ' + file.name, 'err');
+      }
+    }
+    renderAssets();
+    saveDraft();
+  }
+
   function renderResult(data) {
     resultEl.textContent = '';
     emptyEl.hidden = true;
@@ -217,22 +470,52 @@
 
     const audit = data.audit || {};
     const ok = !!audit.ok;
+    const kept = !!data.kept;
+    const expiry = kept
+      ? 'kept until ' + new Date(data.expiresAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+      : 'kept until ' + new Date(data.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const verdict = el('div', { class: 'verdict ' + (ok ? 'ok' : 'bad') },
       el('strong', { text: ok ? 'No defects.' : 'Audit found defects.' }),
       el('span', { class: 'meta', text:
         data.slides + (data.slides === 1 ? ' slide' : ' slides') +
-        ' · PDF ' + ((audit.pdf && audit.pdf.pages) ?? '?') + ' page(s)' +
-        ' · kept until ' + new Date(data.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+        ' · PDF ' + ((audit.pdf && audit.pdf.pages) ?? '?') + ' page(s) · ' + expiry }));
     resultEl.append(verdict);
 
     const files = data.files || {};
     const links = el('div', { class: 'links' });
     if (files.html) links.append(el('a', { class: 'primary', href: files.html, target: '_blank', rel: 'noopener', text: 'Open deck ↗' }));
-    if (files.html) links.append(el('a', { href: files.html, download: 'deck.html', text: 'Download HTML' }));
-    if (files.pdf) links.append(el('a', { href: files.pdf, download: 'deck.pdf', text: 'Download PDF' }));
-    const sizes = data.bytes || {};
-    if (sizes.html) links.append(el('span', { class: 'footnote', text: ' HTML ' + Math.round(sizes.html / 1024) + ' KB · PDF ' + Math.round((sizes.pdf || 0) / 1024) + ' KB' }));
+    if (files.pdf) links.append(el('a', { href: files.pdf, download: 'deck.pdf', text: 'PDF' }));
+    if (files.zip) links.append(el('a', { href: files.zip, download: 'deck.zip', text: 'ZIP' }));
+    if (files.html) links.append(el('a', { href: files.html, download: 'deck.html', text: 'HTML' }));
+
+    const keep = el('button', { class: 'btn ghost small', type: 'button', text: kept ? 'Kept' : 'Keep ' + Math.round((cfg.keepTtlMinutes || 10080) / 1440) + ' days' });
+    keep.disabled = kept;
+    keep.addEventListener('click', async () => {
+      keep.disabled = true;
+      keep.textContent = 'Keeping…';
+      try {
+        const headers = {};
+        if (token) headers.authorization = 'Bearer ' + token;
+        const res = await api('/api/build/' + data.id + '/keep', { method: 'POST', headers });
+        const updated = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(updated.error || ('HTTP ' + res.status));
+        renderResult(updated);
+        setStatus('Deck kept.', 'ok');
+      } catch (err) {
+        keep.disabled = false;
+        keep.textContent = 'Keep failed — retry';
+        setStatus('Keep failed: ' + err.message, 'err');
+      }
+    });
+    links.append(keep);
     resultEl.append(links);
+
+    const sizes = data.bytes || {};
+    if (sizes.html) {
+      resultEl.append(el('span', { class: 'footnote', text:
+        'HTML ' + Math.round(sizes.html / 1024) + ' KB · PDF ' + Math.round((sizes.pdf || 0) / 1024) + ' KB' +
+        (sizes.zip ? ' · ZIP ' + Math.round(sizes.zip / 1024) + ' KB' : '') }));
+    }
 
     const issues = [];
     (audit.global_issues || []).forEach((g) => issues.push({ n: 'global', text: g }));
@@ -252,9 +535,8 @@
       resultEl.append(el('p', { class: 'caption', text: 'Slides' }));
       const grid = el('div', { class: 'thumbs' });
       png.forEach((url, i) => {
-        const a = el('a', { href: files.html || url, target: '_blank', rel: 'noopener' },
-          el('img', { src: url, alt: 'Slide ' + (i + 1), loading: 'lazy' }));
-        grid.append(a);
+        grid.append(el('a', { href: files.html || url, target: '_blank', rel: 'noopener' },
+          el('img', { src: url, alt: 'Slide ' + (i + 1), loading: 'lazy' })));
       });
       resultEl.append(grid);
     }
@@ -265,9 +547,13 @@
       const res = await api('/api/sample');
       const data = await res.json();
       if (Array.isArray(data.slides) && data.slides.length) {
-        src.value = data.slides.join('\n\n---\n\n');
-        updateCount();
-        setStatus(data.slides.length + ' fragments loaded — press Build deck.', '');
+        slides = data.slides;
+        assets = data.images && typeof data.images === 'object' ? data.images : {};
+        renumber();
+        renderEditor();
+        renderAssets();
+        saveDraft();
+        setStatus(slides.length + ' slides loaded — press Build deck.', '');
       }
     } catch (err) {
       setStatus('Could not load the example: ' + err.message, 'err');
@@ -275,23 +561,23 @@
   }
 
   async function build() {
-    const slides = splitSlides(src.value);
-    if (!slides.length) { setStatus('Add at least one slide fragment first.', 'err'); return; }
-    if (slides.length > 24) { setStatus('Too many fragments (the server allows 24 per build).', 'err'); return; }
+    if (!slides.length) { setStatus('Add at least one slide first.', 'err'); return; }
+    if (slides.length > (cfg.maxSlides || 24)) { setStatus('Too many slides (the server allows ' + (cfg.maxSlides || 24) + ').', 'err'); return; }
 
+    renumber();
+    renderEditor();
     token = tokenInput.value.trim();
     localStorage.setItem('deckhand.token', token);
 
     const headers = { 'content-type': 'application/json' };
     if (token) headers.authorization = 'Bearer ' + token;
+    const payload = { slides, theme: themeSel.value };
+    if (Object.keys(assets).length) payload.images = assets;
 
     buildBtn.disabled = true;
     setStatus('Building ' + slides.length + (slides.length === 1 ? ' slide…' : ' slides…'), 'wait');
     try {
-      const res = await api('/api/build', {
-        method: 'POST', headers,
-        body: JSON.stringify({ slides, theme: theme.value }),
-      });
+      const res = await api('/api/build', { method: 'POST', headers, body: JSON.stringify(payload) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
@@ -312,20 +598,31 @@
     }
   }
 
+  addBtn.addEventListener('click', addSlide);
   buildBtn.addEventListener('click', build);
   loadBtn.addEventListener('click', loadSample);
-  src.addEventListener('input', updateCount);
-  src.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); build(); }
-  });
+  themeSel.addEventListener('change', saveDraft);
+  assetBtn.addEventListener('click', () => assetInput.click());
+  assetInput.addEventListener('change', () => { addAssetFiles(assetInput.files); assetInput.value = ''; });
 
   (async function start() {
-    let cfg = null;
     try { const r = await fetch('/api/config'); if (r.ok) cfg = await r.json(); } catch { /* offline page */ }
-    if (cfg && cfg.authRequired) tokenRow.hidden = false;
-    if (cfg && cfg.maxSlides) buildBtn.title = 'Max ' + cfg.maxSlides + ' fragments per build';
-    if (!src.value.trim()) await loadSample();
-    else updateCount();
+    if (cfg.authRequired) tokenRow.hidden = false;
+
+    let restored = false;
+    try {
+      const draft = JSON.parse(localStorage.getItem('deckhand.draft') || 'null');
+      if (draft && Array.isArray(draft.slides) && draft.slides.length) {
+        slides = draft.slides;
+        assets = draft.assets && typeof draft.assets === 'object' ? draft.assets : {};
+        if (draft.theme) themeSel.value = draft.theme;
+        renderEditor();
+        renderAssets();
+        restored = true;
+      }
+    } catch { /* ignored */ }
+    if (!restored) await loadSample();
+    updateCount();
   })();
 })();
 </script>
