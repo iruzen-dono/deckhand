@@ -58,7 +58,14 @@ try {
   assert(health.authRequired === true, 'healthz should report authRequired');
 
   const page = await fetch(base + '/');
-  assert(page.status === 200 && (await page.text()).includes('Deckhand'), 'playground should serve HTML');
+  const pageHtml = await page.text();
+  assert(page.status === 200 && pageHtml.includes('Deckhand'), 'playground should serve HTML');
+  assert(pageHtml.includes('id="previewFrame"'), 'playground should include the preview frame');
+
+  const previewCss = await fetch(base + '/api/preview.css');
+  const previewText = await previewCss.text();
+  assert(previewCss.status === 200 && /text\/css/.test(previewCss.headers.get('content-type') || ''), 'preview.css should be served as text/css');
+  assert(previewText.includes('@font-face') && previewText.includes('.slide {'), 'preview.css should carry the fonts and the deck stylesheet');
 
   const anon = await fetch(base + '/api/build', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slides: SLIDES }),

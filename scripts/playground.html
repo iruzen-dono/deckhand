@@ -184,6 +184,15 @@ a { color: inherit; }
 .sheet-n { font-family: var(--serif); font-size: 34px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
 .sheet-sep { color: var(--muted); }
 .sheet-kind { margin-left: 8px; padding: 3px 6px; border: 1px solid var(--rule); color: var(--accent); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.sheet-view { display: inline-flex; border: 1px solid var(--rule); margin-left: auto; }
+.view-btn {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 7px 10px; background: transparent; border: 0; color: var(--muted); cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.view-btn + .view-btn { border-left: 1px solid var(--rule); }
+.view-btn:hover { color: var(--ink); }
+.view-btn.is-on { background: var(--ink); color: var(--paper); }
 .sheet-tools { display: flex; gap: 2px; }
 .tool {
   width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
@@ -200,6 +209,14 @@ a { color: inherit; }
   white-space: pre; overflow: auto; caret-color: var(--accent);
 }
 .code:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preview {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
+  border: 1px solid var(--ink); background: var(--paper);
+}
+.preview iframe {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0;
+  transform-origin: 0 0; background: var(--paper); pointer-events: none;
+}
 .sheet-empty { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--rule); background: rgba(255, 253, 244, 0.4); min-height: 280px; padding: 24px; }
 .sheet-empty p { margin: 0; max-width: 32ch; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .sheet-empty strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--ink); margin-bottom: 6px; }
@@ -268,6 +285,9 @@ a { color: inherit; }
   .bar-link { font-size: 11px; }
   .slug { padding: 8px 14px; font-size: 10.5px; letter-spacing: 0.05em; }
   .code { min-height: 320px; font-size: 12.5px; padding: 13px 12px; }
+  .sheet-bar { flex-wrap: wrap; row-gap: 8px; }
+  .sheet-view { display: flex; order: 4; margin-left: 0; width: 100%; }
+  .view-btn { flex: 1; padding: 9px 10px; }
 }
 @media (max-width: 430px) {
   .bar-link { display: none; }
@@ -341,6 +361,10 @@ a { color: inherit; }
         <span id="slideTotal">01</span>
         <span class="sheet-kind" id="slideKind">cover</span>
       </div>
+      <div class="sheet-view" id="viewSeg" role="group" aria-label="Editor view">
+        <button class="view-btn is-on" type="button" data-view="code" aria-pressed="true">Code</button>
+        <button class="view-btn" type="button" data-view="preview" aria-pressed="false">Preview</button>
+      </div>
       <div class="sheet-tools">
         <button id="upSlide" class="tool" type="button" title="Move slide up" aria-label="Move slide up">↑</button>
         <button id="downSlide" class="tool" type="button" title="Move slide down" aria-label="Move slide down">↓</button>
@@ -348,6 +372,9 @@ a { color: inherit; }
       </div>
     </div>
     <textarea id="code" class="code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Slide HTML fragment"></textarea>
+    <div class="preview" id="preview" hidden>
+      <iframe id="previewFrame" title="Slide preview" sandbox="allow-same-origin"></iframe>
+    </div>
     <div class="sheet-empty" id="sheetEmpty" hidden>
       <p><strong>Nothing on the table.</strong> Add a slide from the layout list to start composing.</p>
     </div>
@@ -374,6 +401,7 @@ a { color: inherit; }
   const chipsEl = $('chips'), assetInput = $('assetInput'), assetBtn = $('assetBtn'), assetCount = $('assetCount');
   const resultEl = $('result'), emptyEl = $('empty'), buildBtn = $('build');
   const slideNo = $('slideNo'), slideTotal = $('slideTotal'), slideKind = $('slideKind');
+  const previewEl = $('preview'), previewFrame = $('previewFrame'), viewSeg = $('viewSeg');
 
   let token = localStorage.getItem('deckhand.token') || '';
   let cfg = { keepTtlMinutes: 10080, maxSlides: 24 };
@@ -381,6 +409,7 @@ a { color: inherit; }
   let selected = 0;
   let assets = {};
   let theme = 'paper';
+  let view = 'code';
   let draftTimer;
 
   tokenInput.value = token;
@@ -578,7 +607,8 @@ a { color: inherit; }
     sheetEl.classList.toggle('is-empty', !has);
     $('sheetBar').hidden = !has;
     $('sheetFoot').hidden = !has;
-    codeEl.hidden = !has;
+    codeEl.hidden = !has || view !== 'code';
+    previewEl.hidden = !has || view !== 'preview';
     $('sheetEmpty').hidden = has;
     if (has) {
       codeEl.value = slides[selected];
@@ -588,7 +618,92 @@ a { color: inherit; }
       $('upSlide').disabled = selected === 0;
       $('downSlide').disabled = selected === slides.length - 1;
       $('delSlide').disabled = false;
+      if (view === 'preview') schedulePreview();
     }
+  }
+
+  // ---------- live preview (selected slide, 1600×900 scaled to fit) ----------
+  // Same theme rule as the server: add the class to a slide that does not
+  // already pick its own theme.
+  function applyThemeClient(fragment, t) {
+    if (t !== 'ink' && t !== 'night') return fragment;
+    if (/\btheme-(ink|night)\b/.test(fragment)) return fragment;
+    const klass = 'theme-' + t;
+    return fragment.replace(/<section\b([^>]*)>/i, (m, attrs) => {
+      if (/\bclass\s*=\s*"([^"]*)"/i.test(attrs)) {
+        return '<section' + attrs.replace(/\bclass\s*=\s*"([^"]*)"/i, (_x, c) => 'class="' + c + ' ' + klass + '"') + '>';
+      }
+      if (/\bclass\s*=\s*'([^']*)'/i.test(attrs)) {
+        return '<section' + attrs.replace(/\bclass\s*=\s*'([^']*)'/i, (_x, c) => "class='" + c + ' ' + klass + "'") + '>';
+      }
+      return '<section class="slide ' + klass + '"' + attrs + '>';
+    });
+  }
+
+  // The preview lives at the page's own URL, not inside the build folder:
+  // rewrite url('name') and src="name" to the asset data URLs.
+  function resolveAssetsForPreview(html) {
+    let out = html;
+    for (const [name, url] of Object.entries(assets)) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      out = out.replace(new RegExp('url\\(\\s*(["\']?)' + esc + '\\1\\s*\\)', 'g'), () => "url('" + url + "')");
+      out = out.replace(new RegExp('(src\\s*=\\s*["\'])' + esc + '(["\'])', 'g'), (m, a, b) => a + url + b);
+    }
+    return out;
+  }
+
+  let previewCssText = null;
+  let previewPromise = null;
+  let previewTimer = null;
+
+  function ensurePreview() {
+    if (!previewPromise) {
+      previewPromise = (async () => {
+        try {
+          const r = await fetch('/api/preview.css');
+          previewCssText = r.ok ? await r.text() : '';
+        } catch { previewCssText = ''; }
+        await new Promise((resolve) => {
+          const loaded = () => resolve();
+          previewFrame.addEventListener('load', loaded, { once: true });
+          previewFrame.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + previewCssText +
+            '</style><style>html,body{margin:0;background:var(--paper)}</style></head><body></body></html>';
+        });
+      })();
+    }
+    return previewPromise;
+  }
+
+  function fitPreview() {
+    const w = previewEl.clientWidth;
+    if (w) previewFrame.style.transform = 'scale(' + (w / 1600) + ')';
+  }
+
+  function paintPreview() {
+    const doc = previewFrame.contentDocument;
+    if (!doc || !doc.body) return;
+    doc.body.innerHTML = resolveAssetsForPreview(applyThemeClient(slides[selected] || '', theme));
+    fitPreview();
+  }
+
+  function schedulePreview() {
+    if (view !== 'preview' || !slides.length) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(async () => {
+      await ensurePreview();
+      paintPreview();
+    }, 90);
+  }
+
+  function setView(v) {
+    if (v !== 'code' && v !== 'preview') return;
+    view = v;
+    [...viewSeg.querySelectorAll('.view-btn')].forEach((b) => {
+      const on = b.dataset.view === view;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    renderEditor();
   }
 
   function renderTheme() {
@@ -608,6 +723,7 @@ a { color: inherit; }
       x.addEventListener('click', () => { delete assets[name]; renderAssets(); saveDraft(); });
       chipsEl.append(el('span', { class: 'chip' }, el('img', { src: assets[name], alt: '' }), el('span', { class: 'chip-name', text: name }), x));
     }
+    schedulePreview();
   }
 
   function renderAll() {
@@ -840,8 +956,12 @@ a { color: inherit; }
     $('layoutGrid').append(b);
   });
   [...themeSeg.querySelectorAll('.seg-btn')].forEach((b) => {
-    b.addEventListener('click', () => { theme = b.dataset.theme; renderTheme(); saveDraft(); });
+    b.addEventListener('click', () => { theme = b.dataset.theme; renderTheme(); saveDraft(); schedulePreview(); });
   });
+  [...viewSeg.querySelectorAll('.view-btn')].forEach((b) => {
+    b.addEventListener('click', () => setView(b.dataset.view));
+  });
+  if (window.ResizeObserver) new ResizeObserver(fitPreview).observe(previewEl);
   $('upSlide').addEventListener('click', () => moveSlide(-1));
   $('downSlide').addEventListener('click', () => moveSlide(1));
   $('delSlide').addEventListener('click', deleteSlide);
@@ -861,6 +981,7 @@ a { color: inherit; }
     }
     slideKind.textContent = kindOf(codeEl.value);
     saveDraft();
+    schedulePreview();
   });
   tokenInput.addEventListener('input', () => { token = tokenInput.value.trim(); localStorage.setItem('deckhand.token', token); });
   document.addEventListener('keydown', (e) => {
