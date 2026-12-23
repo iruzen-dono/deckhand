@@ -65,6 +65,15 @@ try {
   });
   assert(anon.status === 401, 'POST without token should be 401, got ' + anon.status);
 
+  // A proxy in front (e.g. a private InstaBox port) owns Authorization: the
+  // deckhand token can ride in X-Deckhand-Token instead.
+  const viaHeader = await fetch(base + '/api/build', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer proxy-token', 'x-deckhand-token': TOKEN },
+    body: JSON.stringify({ slides: [] }),
+  });
+  assert(viaHeader.status === 400, 'X-Deckhand-Token should pass the gate (then fail validation), got ' + viaHeader.status);
+
   const res = await fetch(base + '/api/build', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },

@@ -76,6 +76,8 @@ liveness probe. Other environment variables: `DECKHAND_PORT` (8787),
 On a cloud box that sleeps when idle, the first request through the public port
 may get `503` + `Retry-After` while the machine resumes — probe `/healthz` and
 retry. Images referenced by a slide must be data URIs (a deck is self-contained).
+If a proxy in front already uses `Authorization` (a private InstaBox port does),
+send the deckhand token in `X-Deckhand-Token: <token>` instead of `Bearer`.
 
 ## Install the skill
 
