@@ -88,11 +88,19 @@ Other environment variables: `DECKHAND_PORT` (8787), `DECKHAND_HOST`
 ![Deckhand playground](docs/playground.png)
 
 **Playground.** A three-pane composing desk: the plan on the left (slides with
-the eight layout templates, theme, images and token), the HTML fragment of the
-selected slide in the middle, the audit and the plates on the right. `data-n`
-folios are renumbered automatically, the draft survives reloads (localStorage),
-and `Ctrl`/`⌘` + `Enter` builds the deck. **Keep 7 days** keeps a build past its
-normal expiry; **ZIP** downloads deck.html + deck.pdf + PNGs in one archive.
+the eight layout templates, theme, images and token), the HTML fragment or the
+**live preview** of the selected slide in the middle, the audit and the plates on
+the right. `data-n` folios are renumbered automatically, the draft survives
+reloads (localStorage), and `Ctrl`/`⌘` + `Enter` builds the deck.
+**Keep 7 days** keeps a build past its normal expiry; **ZIP** downloads
+deck.html + deck.pdf + PNGs in one archive.
+
+**Live preview.** `Code | Preview` in the sheet header renders the selected
+slide at 1600×900 with the deck's own stylesheet (`GET /api/preview.css`) — no
+build, no round trip. Theme changes, asset swaps and slide switches repaint
+immediately; the iframe is sandboxed and its scripts never run.
+
+![Deckhand playground live preview](docs/playground-preview.png)
 
 **Cloud box note.** On a box that sleeps when idle, the first request through
 the public port may get `503` + `Retry-After` while the machine resumes — probe

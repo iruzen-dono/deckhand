@@ -18,6 +18,7 @@
  *   GET  /healthz               liveness — use it to wait out a cold start
  *   GET  /api/config            { authRequired, maxSlides, ttlMinutes, keepTtlMinutes, version }
  *   GET  /api/sample            the 8 demo fragments + their image as JSON
+ *   GET  /api/preview.css       deck.css + fonts, for the playground's live preview
  *   POST /api/build             { slides, theme?, images?, async? } → build + audit (sync, or 202 with async:true)
  *   GET  /api/build/<id>        metadata + audit + status of a build
  *   POST /api/build/<id>/keep   extend a finished build's lifetime (default 7 days)
@@ -85,6 +86,11 @@ const FONTS = (() => {
 })();
 function readPlayground() {
   return fs.readFileSync(path.join(HERE, 'playground.html'), 'utf8').replace('/*__FONTS__*/', () => FONTS);
+}
+// Everything a slide needs to render on its own: the embedded faces and the
+// deck stylesheet. The playground loads it once into the preview iframe.
+function previewCss() {
+  try { return FONTS + '\n' + fs.readFileSync(path.join(ROOT, 'assets', 'deck.css'), 'utf8'); } catch { return FONTS; }
 }
 
 // The demo's only relative image (plate.svg) is exposed as an image asset so
@@ -390,6 +396,15 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && pathname === '/api/sample') {
       return sendJson(res, 200, SAMPLE);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/preview.css') {
+      res.writeHead(200, {
+        'content-type': 'text/css; charset=utf-8',
+        'cache-control': 'public, max-age=300',
+        'x-content-type-options': 'nosniff',
+      });
+      return res.end(previewCss());
     }
 
     if (req.method === 'POST' && pathname === '/api/build') {
