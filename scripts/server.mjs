@@ -106,8 +106,12 @@ function sendText(res, status, text) {
 
 function authorized(req) {
   if (!TOKEN) return true;
+  // X-Deckhand-Token is the way in when a proxy in front already owns the
+  // Authorization header (a private InstaBox port, for instance).
+  const fromHeader = req.headers['x-deckhand-token'];
+  const headerValue = Array.isArray(fromHeader) ? fromHeader[0] : fromHeader;
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-  return !!m && m[1] === TOKEN;
+  return (headerValue || '') === TOKEN || (!!m && m[1] === TOKEN);
 }
 
 function readBody(req, limit) {
