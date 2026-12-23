@@ -77,7 +77,15 @@ const MIME = {
 
 fs.mkdirSync(WORK_DIR, { recursive: true });
 
-const PLAYGROUND = fs.readFileSync(path.join(HERE, 'playground.html'), 'utf8');
+// The playground carries the same embedded faces as the deck, so the
+// typography it promises is the typography it shows (no network request).
+// Read on each request: editing playground.html does not need a restart.
+const FONTS = (() => {
+  try { return fs.readFileSync(path.join(ROOT, 'assets', 'fonts.css'), 'utf8'); } catch { return ''; }
+})();
+function readPlayground() {
+  return fs.readFileSync(path.join(HERE, 'playground.html'), 'utf8').replace('/*__FONTS__*/', () => FONTS);
+}
 
 // The demo's only relative image (plate.svg) is exposed as an image asset so
 // the sample can travel through the JSON API and exercise the asset pipeline.
@@ -370,7 +378,7 @@ const server = http.createServer(async (req, res) => {
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'no-referrer',
       });
-      return res.end(PLAYGROUND);
+      return res.end(readPlayground());
     }
 
     if (req.method === 'GET' && pathname === '/api/config') {
